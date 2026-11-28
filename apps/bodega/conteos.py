@@ -92,6 +92,7 @@ def guardar_conteo(usuario, lineas, observacion, bases=None):
 @facultad_requerida("ver_conteos")
 @require_GET
 def vista_conteos(request):
+    # Lista los conteos y muestra cuántos artículos tienen diferencias en cada uno.
     conteos = ConteoInventario.objects.select_related("usuario").annotate(
         discrepancias=Count("detalles", filter=~Q(detalles__stock_fisico=F("detalles__stock_sistema"))),
     ).order_by("-fecha_hora", "-pk")
@@ -104,6 +105,8 @@ def vista_conteos(request):
 @facultad_requerida("registrar_conteo")
 @require_http_methods(["GET", "POST"])
 def nuevo_conteo(request):
+    # Valida las líneas y la observación del formulario. Después de guardar, abre el detalle del
+    # conteo.
     formulario = LineasConteo(request.POST if request.method == "POST" else None)
     observacion_form = ObservacionConteoForm(request.POST if request.method == "POST" else None)
     if formulario.is_valid() and observacion_form.is_valid():
@@ -129,6 +132,8 @@ def nuevo_conteo(request):
 @facultad_requerida("ver_conteos")
 @require_GET
 def vista_discrepancias(request, conteo_id, formato=None):
+    # Muestra las diferencias que había al contar. Usa los mismos datos para la pantalla y los
+    # archivos descargables.
     conteo = get_object_or_404(ConteoInventario.objects.select_related("usuario"), pk=conteo_id)
     # El reporte enfoca la revisión en las diferencias. Todas las líneas del conteo siguen guardadas.
     detalles = conteo.detalles.filter(DISCREPANCIA).select_related("articulo").order_by("pk")
@@ -152,6 +157,8 @@ def vista_discrepancias(request, conteo_id, formato=None):
 
 
 def _linea_json(detalle):
+    # Devuelve los campos que necesita el cliente para comparar el saldo del sistema con la cantidad
+    # contada.
     return {
         "conteo_id": detalle.conteo_id,
         "articulo_id": detalle.articulo_id,
@@ -162,6 +169,8 @@ def _linea_json(detalle):
 
 
 def datos_conteo(datos, *, con_base=False):
+    # Revisa la estructura y los límites de cada línea. La sincronización también exige el saldo y
+    # el último movimiento que vio la tablet.
     detalles = datos.get("detalles") if isinstance(datos, dict) else None
     if not isinstance(detalles, list) or not 1 <= len(detalles) <= MAX_ARTICULOS:
         raise ValidationError(f"Ingresa entre 1 y {MAX_ARTICULOS} artículos.")
@@ -198,6 +207,7 @@ def datos_conteo(datos, *, con_base=False):
 @facultad_requerida("registrar_conteo")
 @require_POST
 def registrar_conteo(request):
+    # Recibe un conteo por la API y devuelve el registro recién creado con sus líneas.
     try:
         try:
             datos = json.loads(request.body)
@@ -223,6 +233,7 @@ def registrar_conteo(request):
 @facultad_requerida("ver_conteos")
 @require_GET
 def consultar_discrepancias(request, conteo_id):
+    # Devuelve en JSON únicamente las líneas donde el conteo difiere del saldo registrado.
     conteo = get_object_or_404(ConteoInventario, pk=conteo_id)
     detalles = conteo.detalles.filter(DISCREPANCIA).order_by("pk")
     return JsonResponse([_linea_json(detalle) for detalle in detalles], safe=False)
@@ -230,11 +241,14 @@ def consultar_discrepancias(request, conteo_id):
 
 @transaction.atomic
 def aplicar_conteo(usuario, conteo_id):
+    # Cierra el conteo y ajusta el stock en una sola transacción. Si el saldo quedó desactualizado,
+    # pide contar otra vez.
     conteo = get_object_or_404(ConteoInventario.objects.select_for_update(), pk=conteo_id)
     if conteo.estado == ConteoInventario.Estado.FINALIZADO:
         return False
 
     detalles = {detalle.articulo_id: detalle for detalle in conteo.detalles.order_by("articulo_id")}
+    # Bloquea los artículos antes de comparar sus saldos para impedir cambios durante el ajuste.
     articulos = list(Articulo.objects.select_for_update().filter(pk__in=detalles).order_by("pk"))
     if any(articulo.stock_fisico != detalles[articulo.pk].stock_sistema for articulo in articulos) or (
         MovimientoCardex.objects.filter(articulo_id__in=detalles, fecha_hora__gte=conteo.fecha_hora).exists()
@@ -246,6 +260,7 @@ def aplicar_conteo(usuario, conteo_id):
         detalle = detalles[articulo.pk]
         if not detalle.diferencia:
             continue
+        # El ajuste conserva el saldo contado y registra el signo de la diferencia en el historial.
         articulo.stock_fisico = detalle.stock_fisico
         articulo.save(update_fields=["stock_fisico"])
         movimiento = MovimientoCardex.objects.create(
@@ -282,6 +297,8 @@ def aplicar_conteo(usuario, conteo_id):
 @facultad_requerida("finalizar_conteo")
 @require_POST
 def finalizar_conteo(request, conteo_id):
+    # Procesa la solicitud de cierre y le informa al usuario si se aplicó, si ya estaba cerrado o si
+    # hubo un problema.
     try:
         aplicado = aplicar_conteo(request.user, conteo_id)
     except ValidationError as error:

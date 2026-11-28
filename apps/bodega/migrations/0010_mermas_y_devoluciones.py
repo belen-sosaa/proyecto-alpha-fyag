@@ -9,6 +9,7 @@ PARAMETRO_CONDICION = "condition" if DJANGO_VERSION >= (5, 1) else "check"
 
 
 def restaurar_proteccion_sqlite(apps, schema_editor):
+    # Reinstala los bloqueos que impiden editar o eliminar movimientos del Cardex en SQLite.
     if schema_editor.connection.vendor != "sqlite":
         return
     # SQLite reconstruye la tabla al agregar o quitar restricciones.

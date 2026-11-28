@@ -24,6 +24,8 @@ class EntidadForm(forms.ModelForm):
         labels = {"rut": "RUT", "razon_social": "Razón social"}
 
     def clean_rut(self):
+        # Normaliza el RUT de la entidad y detecta duplicados, aunque una ficha anterior tenga el
+        # RUT con puntos.
         rut = self.cleaned_data["rut"]
         if self.instance.pk and rut == self.instance.rut:
             return rut
@@ -34,10 +36,13 @@ class EntidadForm(forms.ModelForm):
         return rut
 
     def clean_rut_representante(self):
+        # Valida el RUT del representante legal cuando se ingresó uno.
         rut = self.cleaned_data["rut_representante"]
         return normalizar_rut(rut) if rut else ""
 
     def clean_tipo_entidad(self):
+        # Impide cambiar el tipo de una entidad si eso dejaría incompatibles sus compras u obras
+        # existentes.
         tipo = self.cleaned_data["tipo_entidad"]
         if self.instance.pk and tipo != self.instance.tipo_entidad:
             if tipo == EntidadComercial.Tipo.CLIENTE and FacturaCompra.objects.filter(proveedor=self.instance).exists():
@@ -53,6 +58,7 @@ class ContactoForm(forms.ModelForm):
         fields = ["nombre", "rut", "cargo", "correo", "telefono"]
 
     def clean_rut(self):
+        # Normaliza el RUT del contacto cuando este dato se incluyó en su ficha.
         rut = self.cleaned_data["rut"]
         return normalizar_rut(rut) if rut else ""
 
@@ -65,6 +71,7 @@ ContactosFormSet = forms.inlineformset_factory(
 @facultad_requerida("gestionar_entidades")
 @require_http_methods(["GET", "POST"])
 def gestionar_entidades(request, pk=None, *, nueva=False):
+    # Busca clientes y proveedores o edita su ficha. Guarda en conjunto la entidad y sus contactos.
     contexto = contexto_operativo(request.user)
     contexto["modulo_actual"] = contexto["modulos_operativos"]["finanzas"]
     if pk is None and not nueva:

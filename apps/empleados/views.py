@@ -16,6 +16,7 @@ from .models import Empleado, Vacacion
 
 
 def contexto_empleados(usuario, titulo):
+    # Marca Empleados como módulo activo y pasa el título al panel.
     contexto = contexto_operativo(usuario)
     contexto.update(titulo_panel=titulo, modulo_actual=contexto["modulos_operativos"]["administracion"])
     return contexto
@@ -25,6 +26,7 @@ def contexto_empleados(usuario, titulo):
 @facultad_requerida("ver_empleados")
 @require_safe
 def empleados(request):
+    # Busca fichas por nombre, cargo o RUT y divide los resultados en páginas.
     consulta = request.GET.get("q", "").strip()[:120]
     fichas = Empleado.objects.all()
     for termino in consulta.split():
@@ -42,6 +44,8 @@ def empleados(request):
 @facultad_requerida("ver_empleados")
 @require_safe
 def detalle_empleado(request, pk):
+    # Abre una ficha laboral específica. Si el número de ficha no existe, Django responde con un
+    # 404.
     contexto = contexto_empleados(request.user, "Ficha de empleado")
     contexto["empleado"] = get_object_or_404(Empleado, pk=pk)
     return render(request, "empleados/empleados.html", contexto)
@@ -51,6 +55,8 @@ def detalle_empleado(request, pk):
 @facultad_requerida("gestionar_empleados")
 @require_http_methods(["GET", "POST"])
 def editar_empleado(request, pk=None):
+    # Usa el mismo formulario para dar de alta o editar una ficha y conserva los datos si falla la
+    # validación.
     empleado = get_object_or_404(Empleado, pk=pk) if pk is not None else None
     form = EmpleadoForm(request.POST if request.method == "POST" else None, instance=empleado)
     if request.method == "POST" and form.is_valid():
@@ -73,6 +79,7 @@ def editar_empleado(request, pk=None):
 @facultad_requerida("gestionar_empleados")
 @require_http_methods(["GET", "POST"])
 def editar_vacacion(request, pk, vacacion_id=None):
+    # Crea o modifica un período de vacaciones asociado al empleado de la URL.
     empleado = get_object_or_404(Empleado, pk=pk)
     vacacion = (
         get_object_or_404(empleado.vacaciones, pk=vacacion_id)

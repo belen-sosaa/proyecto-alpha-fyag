@@ -12,6 +12,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 
 
 def _pdf_value(value):
+    # Presenta las fechas en la hora local y con un formato legible en el documento.
     if isinstance(value, datetime):
         if timezone.is_aware(value):
             value = timezone.localtime(value)
@@ -20,6 +21,7 @@ def _pdf_value(value):
 
 
 def _filters_text(filters):
+    # Prepara una línea de texto para identificar los filtros con los que se generó el PDF.
     names = (
         ("fecha_desde", "Desde"), ("fecha_hasta", "Hasta"),
         ("proveedor", "Proveedor"), ("articulo", "Artículo"),
@@ -37,6 +39,7 @@ def _filters_text(filters):
 
 
 def export_pdf(title, user, headers, rows, totals_row, filters, filename):
+    # Arma el PDF en memoria con el título, el usuario, los filtros y la tabla del reporte.
     buffer = BytesIO()
     doc = SimpleDocTemplate(
         buffer,

@@ -1,11 +1,11 @@
 #!/usr/bin/env python
-# Django's command-line utility for administrative tasks.
+# Punto de entrada de Django para los comandos de la terminal.
 import os
 import sys
 
 
 def main():
-    # Run administrative tasks.
+    # Carga la configuración del proyecto y ejecuta el comando indicado, como test o migrate.
     os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'logistica_fyag.settings')
     try:
         from django.core.management import execute_from_command_line

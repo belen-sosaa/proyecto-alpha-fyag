@@ -11,6 +11,8 @@ class ReutilizarTabla(migrations.CreateModel):
     reversible = False
 
     def database_forwards(self, app_label, schema_editor, from_state, to_state):
+        # Crea la tabla cuando falta y revisa el formato de las tablas históricas antes de
+        # reutilizarlas.
         modelo = to_state.apps.get_model(app_label, self.name)
         if not self.allow_migrate_model(schema_editor.connection.alias, modelo):
             return

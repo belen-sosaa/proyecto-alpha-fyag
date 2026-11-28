@@ -15,11 +15,13 @@ restaurar_proteccion_sqlite = import_module(
 
 
 def normalizar_obras(apps, schema_editor):
+    # Adapta las obras que usaban el estado ACTIVA al estado EN_PROCESO.
     obra = apps.get_model("bodega", "Obra")
     obra.objects.using(schema_editor.connection.alias).filter(estado="ACTIVA").update(estado="EN_PROCESO")
 
 
 def restaurar_obras(apps, schema_editor):
+    # Vuelve a usar el estado ACTIVA si se revierte esta parte de la migración.
     obra = apps.get_model("bodega", "Obra")
     obra.objects.using(schema_editor.connection.alias).filter(estado="EN_PROCESO").update(estado="ACTIVA")
 

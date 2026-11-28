@@ -9,6 +9,7 @@ class RangoFechasForm(forms.Form):
     fecha_hasta = forms.DateField(required=False, input_formats=["%Y-%m-%d"])
 
     def clean(self):
+        # Revisa que el rango de fechas esté en orden antes de consultar los movimientos.
         datos = super().clean()
         if datos.get("fecha_desde") and datos.get("fecha_hasta"):
             if datos["fecha_desde"] > datos["fecha_hasta"]:

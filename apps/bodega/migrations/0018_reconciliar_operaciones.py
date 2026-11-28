@@ -11,6 +11,7 @@ restaurar_proteccion_sqlite = import_module(
 
 
 def ajustar_columnas(apps, schema_editor):
+    # Alinea el esquema de Bodega y los estados de obra al terminar la unión de las migraciones.
     if schema_editor.connection.vendor == "postgresql":
         # La columna física puede venir de cualquiera de las ramas, con distintos tipos y valores por defecto.
         schema_editor.execute('ALTER TABLE "bodega_obra" ALTER COLUMN "costo_materiales" TYPE numeric(24, 2)')

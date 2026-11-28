@@ -24,6 +24,7 @@ class Empleado(models.Model):
         ]
 
     def __str__(self):
+        # Presenta la ficha con el nombre completo del empleado.
         return f"{self.nombres} {self.apellidos}"
 
 

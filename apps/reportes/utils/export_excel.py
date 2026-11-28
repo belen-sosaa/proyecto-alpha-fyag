@@ -8,6 +8,8 @@ from openpyxl.utils import get_column_letter
 
 
 def _excel_value(value):
+    # Conserva las fechas y horas como valores de Excel. Si traen una zona horaria, primero las
+    # convierte a la hora local.
     if isinstance(value, datetime):
         if timezone.is_aware(value):
             value = timezone.localtime(value)
@@ -23,6 +25,7 @@ def _excel_value(value):
 
 
 def _filters_text(filters):
+    # Resume los filtros seleccionados para incluirlos en el encabezado de la planilla.
     names = {
         "fecha_desde": "Desde", "fecha_hasta": "Hasta",
         "proveedor": "Proveedor", "articulo": "Artículo",
@@ -40,6 +43,8 @@ def _filters_text(filters):
 
 
 def export_workbook(title, headers, rows, totals, filters, filename, ver_costos=True):
+    # Escribe encabezados, filas y totales en una hoja de Excel y devuelve el archivo listo para
+    # descargar.
     wb = Workbook()
     ws = wb.active
     ws.title = title[:31]

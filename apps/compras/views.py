@@ -39,9 +39,11 @@ class EncabezadoFacturaForm(forms.Form):
 
     def clean_tipo_documento(self):
         # Los formularios antiguos solo registraban facturas y no enviaban este campo.
+        # Completa con Factura cuando el cliente no especifica qué documento está registrando.
         return self.cleaned_data["tipo_documento"] or TIPO.FACTURA
 
     def clean_descuentos_generales(self):
+        # Convierte un descuento general vacío en cero para poder calcular el monto neto.
         return self.cleaned_data["descuentos_generales"] or Decimal("0.00")
 
 
@@ -84,7 +86,7 @@ def _sumar_lineas(lineas):
 
 
 def _validar_referencia(tipo, proveedor_id, origen, lineas, iva):
-    # La guía registra lo recibido. Una factura puede respaldar esa guía y una nota corrige una factura.
+    # Una factura puede respaldar una guía. Una nota de crédito corrige el saldo de una factura confirmada.
     if tipo == TIPO.GUIA:
         if origen:
             raise DocumentoInvalido("Una guía de despacho no admite un documento de origen.")
@@ -125,13 +127,19 @@ def _validar_referencia(tipo, proveedor_id, origen, lineas, iva):
 
 
 def error_json(codigo, mensaje, estado=400, campos=None):
+    # Mantiene el mismo formato para los errores que muestran el formulario web y los consumidores
+    # de la API.
     return JsonResponse({"codigo": codigo, "mensaje": mensaje, "campos": campos or {}}, status=estado)
 
 
 def permiso_compra(*facultades):
+    # Define qué facultades dan acceso a una operación de compras.
     def decorador(vista):
+        # Une la comprobación de permisos con la vista que recibirá la petición.
         @wraps(vista)
         def protegida(request, *args, **kwargs):
+            # Devuelve errores JSON si falta una sesión válida o si el rol carece de acceso a la
+            # operación.
             if not request.user.is_authenticated:
                 return error_json("SESION_REQUERIDA", "Inicia sesión para continuar.", 401)
             if not any(puede(request.user, facultad) for facultad in facultades):
@@ -142,6 +150,7 @@ def permiso_compra(*facultades):
 
 
 def cuerpo_json(request):
+    # Lee el cuerpo de la solicitud y exige que contenga un objeto JSON.
     try:
         datos = json.loads(request.body, parse_float=Decimal)
     except (UnicodeDecodeError, json.JSONDecodeError):
@@ -152,6 +161,8 @@ def cuerpo_json(request):
 @require_GET
 @permiso_compra("registrar_factura", "confirmar_ingreso")
 def listar_proveedores(request):
+    # Filtra las fichas de proveedores por RUT o razón social y devuelve los datos necesarios para
+    # el selector.
     proveedores = EntidadComercial.proveedores()
     consulta = request.GET.get("q", "").strip()
     if consulta:
@@ -161,6 +172,7 @@ def listar_proveedores(request):
 
 
 def ultimas_compras(articulo_id):
+    # Busca hasta tres documentos distintos para mostrar un historial de costos por artículo.
     detalles = DetalleFactura.objects.filter(articulo_id=articulo_id)
     # Si una factura repite el artículo, su última línea representa esa compra.
     ultimo_detalle = detalles.filter(factura_id=OuterRef("factura_id")).order_by("-pk").values("pk")[:1]
@@ -173,6 +185,7 @@ def ultimas_compras(articulo_id):
 @require_GET
 @permiso_compra("ver_costos")
 def consultar_ultimos_precios(request, articulo_id):
+    # Entrega en JSON el historial de compras del artículo para quienes pueden consultar costos.
     if not Articulo.objects.filter(pk=articulo_id).exists():
         return error_json("ARTICULO_NO_ENCONTRADO", "El artículo no existe.", 404)
     precios = ultimas_compras(articulo_id).values(
@@ -184,6 +197,7 @@ def consultar_ultimos_precios(request, articulo_id):
 @require_GET
 @facultad_requerida("ver_costos")
 def vista_ultimos_precios(request):
+    # Presenta un selector de artículos y muestra el historial cuando se elige uno.
     formulario = ConsultaPreciosForm(request.GET if "articulo" in request.GET else None)
     contexto = {"formulario": formulario}
     if formulario.is_bound and formulario.is_valid():
@@ -198,6 +212,8 @@ def vista_ultimos_precios(request):
 @require_POST
 @permiso_compra("registrar_factura")
 def registrar_factura(request):
+    # Recibe un documento por la API y delega el registro a la misma operación que usa el
+    # formulario.
     datos = cuerpo_json(request)
     if datos is None:
         return error_json("DATOS_INVALIDOS", "Envía los datos de la factura como un objeto JSON.")
@@ -207,6 +223,8 @@ def registrar_factura(request):
 
 def _registrar_factura_datos(usuario, datos):
     # La pantalla y la API usan estas mismas reglas. Guardar el documento todavía no mueve el stock.
+    # Valida el encabezado y sus líneas, calcula sus montos y guarda el documento pendiente de
+    # confirmación.
     encabezado = EncabezadoFacturaForm({
         **datos, "fecha_emision": datos.get("fecha_emision") if isinstance(datos.get("fecha_emision"), str) else None,
     })
@@ -304,6 +322,8 @@ def _registrar_factura_datos(usuario, datos):
 @require_POST
 @permiso_compra("confirmar_ingreso")
 def confirmar_ingreso(request):
+    # Recibe el identificador de la compra que bodega quiere confirmar y devuelve el resultado en
+    # JSON.
     datos = cuerpo_json(request)
     if datos is None:
         return error_json("DATOS_INVALIDOS", "Envía el identificador de la factura como un objeto JSON.")
@@ -311,6 +331,8 @@ def confirmar_ingreso(request):
 
 
 def _confirmar_ingreso_datos(usuario, datos):
+    # Actualiza inventario, costos y Cardex en una sola transacción. Las guías y notas de crédito se
+    # confirman según su documento de origen.
     formulario = ConfirmarIngresoForm(datos)
     if not formulario.is_valid():
         return error_json("DATOS_INVALIDOS", "Selecciona una factura válida.", campos=dict(formulario.errors))
@@ -476,6 +498,7 @@ LineasCompra = forms.formset_factory(
 
 
 def _lineas_web(request):
+    # Prepara todas las líneas de compra del formulario y conserva el formato de los envíos antiguos.
     if request.method != "POST":
         return LineasCompra(prefix="detalles")
     datos = request.POST
@@ -491,6 +514,8 @@ def _lineas_web(request):
 
 @facultad_requerida("registrar_factura")
 def vista_registrar_compra(request):
+    # Recibe el encabezado y las líneas de compra, y muestra cada error junto al campo
+    # correspondiente.
     formulario = RegistrarCompraForm(request.POST if request.method == "POST" else None)
     lineas = _lineas_web(request)
     if request.method == "POST" and formulario.is_valid() and lineas.is_valid():
@@ -527,6 +552,7 @@ def vista_registrar_compra(request):
 @facultad_requerida("confirmar_ingreso")
 @require_POST
 def vista_confirmar_compra(request, factura_id):
+    # Confirma la compra desde la pantalla web y vuelve al módulo con un aviso del resultado.
     resultado = _confirmar_ingreso_datos(request.user, {"factura_id": factura_id})
     if resultado.status_code == 201:
         messages.success(request, "Documento confirmado.")
@@ -538,6 +564,7 @@ def vista_confirmar_compra(request, factura_id):
 @facultad_requerida("ver_costos")
 @require_GET
 def exportar_precios_excel(request, pk):
+    # Genera una planilla descargable con el historial de compras de un artículo.
     from openpyxl import Workbook
 
     articulo = get_object_or_404(Articulo, pk=pk)

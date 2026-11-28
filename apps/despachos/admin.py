@@ -12,7 +12,9 @@ class DespachoAdmin(admin.ModelAdmin):
     )
 
     def has_add_permission(self, request):
+        # Reserva el alta de despachos para el flujo que descuenta stock y deja auditoría.
         return False
 
     def has_delete_permission(self, request, obj=None):
+        # Protege los despachos registrados frente a eliminaciones desde el administrador de Django.
         return False

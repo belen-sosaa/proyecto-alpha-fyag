@@ -21,6 +21,8 @@ ARTICULOS = (
 
 
 def cargar_postgres():
+    # Prepara registros de prueba que se pueden volver a cargar sin reemplazar el stock que se haya
+    # usado en las pruebas.
     with transaction.atomic():
         usuario, creado = get_user_model().objects.get_or_create(username="fyag_qa_datos")
         # Serializa las cargas de datos y conserva los stocks que ya se usaron en QA.
@@ -81,6 +83,7 @@ class Command(BaseCommand):
     help = "Aplica las migraciones y carga el conjunto compartido en las bases de QA."
 
     def handle(self, *args, **options):
+        # Verifica la configuración de prueba y coordina la carga de datos en PostgreSQL y MongoDB.
         rama_esperada = getattr(settings, "QA_NEON_BRANCH_ID", None)
         if not rama_esperada or connection.vendor != "postgresql" or not settings.MONGO_DB_NAME.endswith("_qa"):
             raise CommandError("Ejecuta el comando con --settings=logistica_fyag.settings_qa.")

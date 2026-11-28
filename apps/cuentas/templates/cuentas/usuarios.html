@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% load tz %}
+
+{% block title %}{{ titulo_panel }} · FYAG{% endblock %}
+{% block extra_head %}{% include "estilos_fichas.html" %}{% endblock %}
+
+{% block content %}
+<section class="ficha-operativa" aria-label="Gestión de usuarios">
+  {% timezone "America/Santiago" %}
+    {% if form %}
+      <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <div class="acciones-ficha">
+          <button type="submit" class="boton-confirmar">Crear usuario</button>
+          <a class="boton boton-secundario" href="{% url 'usuarios' %}">Cancelar</a>
+        </div>
+      </form>
+    {% elif cuenta %}
+      <div class="panel-cabecera">
+        <h2>{{ cuenta.get_full_name|default:cuenta.get_username }}</h2>
+        <a class="boton boton-secundario" href="{% url 'usuarios' %}">Volver a usuarios</a>
+      </div>
+      <div class="tabla-desplazable" role="region" aria-label="Datos de la cuenta" tabindex="0">
+        <table>
+          <tbody>
+            <tr><th scope="row">RUT</th><td>{{ cuenta.perfilusuario.rut|default:"Sin RUT asociado" }}</td></tr>
+            <tr><th scope="row">Rol</th><td>{{ rol_cuenta }}</td></tr>
+            <tr><th scope="row">Acceso</th><td>
+              {% if not cuenta.is_active %}Bloqueado por administración
+              {% elif bloqueo_temporal %}Bloqueado hasta {{ cuenta.perfilusuario.bloqueado_hasta|date:"d/m/Y H:i" }}
+              {% else %}Activo{% endif %}
+            </td></tr>
+            <tr><th scope="row">Último inicio de sesión</th><td>{{ cuenta.last_login|date:"d/m/Y H:i"|default:"Sin accesos registrados" }}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      {% if puede_cambiar_acceso %}
+        <div class="acciones-ficha mt-4">
+          {% if cuenta.is_active %}
+            <form method="post" action="{% url 'usuario_bloquear' cuenta.pk %}">
+              {% csrf_token %}
+              <button type="submit" class="boton-advertencia">Bloquear y cerrar sesiones</button>
+            </form>
+          {% endif %}
+          {% if not cuenta.is_active or bloqueo_temporal %}
+            <form method="post" action="{% url 'usuario_desbloquear' cuenta.pk %}">
+              {% csrf_token %}
+              <button type="submit" class="boton-confirmar">Desbloquear usuario</button>
+            </form>
+          {% endif %}
+        </div>
+      {% endif %}
+      <h2 id="actividad-usuario" class="mt-6">Últimos registros de actividad</h2>
+      <div class="tabla-desplazable" role="region" aria-labelledby="actividad-usuario" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">Fecha y hora</th><th scope="col">Usuario</th><th scope="col">Acción</th><th scope="col">Registro</th><th scope="col">Detalle</th></tr></thead>
+          <tbody>
+            {% for evento in pagina %}
+              <tr>
+                <td><time datetime="{{ evento.fecha_hora|date:'c' }}">{{ evento.fecha_hora|date:"d/m/Y H:i" }}</time></td>
+                <td>{{ evento.usuario.get_full_name|default:evento.usuario.get_username }}</td>
+                <td>{{ evento.accion }}</td>
+                <td>{{ evento.entidad }} #{{ evento.id_registro }}</td>
+                <td>{{ evento.detalle|default:"—" }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5">Esta cuenta aún no tiene actividad en la bitácora.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="panel-cabecera">
+        <a class="boton" href="{% url 'usuario_crear' %}">Nuevo usuario</a>
+      </div>
+      <form method="get">
+        <label for="buscar-usuario">Buscar por nombre o RUT</label>
+        <input id="buscar-usuario" type="search" name="q" maxlength="120" value="{{ consulta }}">
+        <button type="submit">Buscar</button>
+      </form>
+      <ul class="registros">
+        {% for usuario in pagina %}
+          <li class="registro">
+            <div>
+              <h2>{{ usuario.get_full_name|default:usuario.get_username }}</h2>
+              <p>{{ usuario.perfilusuario.rut|default:"Sin RUT asociado" }} ·
+                {% if not usuario.is_active %}Bloqueado por administración
+                {% elif usuario.perfilusuario.bloqueado_hasta and usuario.perfilusuario.bloqueado_hasta > ahora %}Bloqueo temporal
+                {% else %}Activo{% endif %}
+              </p>
+            </div>
+            <a class="boton boton-secundario" href="{% url 'usuario_detalle' usuario.pk %}" aria-label="Ver ficha de {{ usuario.get_full_name|default:usuario.get_username }}">Ver ficha</a>
+          </li>
+        {% empty %}
+          <li>No se encontraron cuentas.</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if pagina.has_other_pages %}
+      <nav class="acciones-ficha mt-4" aria-label="Paginación">
+        {% if pagina.has_previous %}<a class="boton boton-secundario" href="{% querystring pagina=pagina.previous_page_number %}">Anterior</a>{% endif %}
+        <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+        {% if pagina.has_next %}<a class="boton boton-secundario" href="{% querystring pagina=pagina.next_page_number %}">Siguiente</a>{% endif %}
+      </nav>
+    {% endif %}
+  {% endtimezone %}
+</section>
+{% endblock %}

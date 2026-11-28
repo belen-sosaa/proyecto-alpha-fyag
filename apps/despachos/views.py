@@ -27,6 +27,8 @@ logger = logging.getLogger(__name__)
 
 @login_required
 def vista_despacho(request):
+    # Muestra los despachos que el rol puede ver y prepara el formulario de salida para quienes
+    # pueden despachar.
     contexto = contexto_operativo(request.user)
     if "despacho" not in contexto["modulos_operativos"]:
         return redirect("bodega_web")
@@ -39,6 +41,7 @@ def vista_despacho(request):
 
 
 def _despachos_visibles(usuario, contexto):
+    # Aplica los mismos permisos al listado y a la consulta de un comprobante.
     despachos = Despacho.objects.filter(tipo_movimiento__iexact="DESPACHO")
     # Supervisión ve las recepciones pendientes y las que firmó.
     # El bodeguero ve sus propios despachos. Administración de Bodega puede ver todos.
@@ -51,6 +54,8 @@ def _despachos_visibles(usuario, contexto):
 
 @login_required
 def comprobante_despacho(request, despacho_id):
+    # Carga el comprobante y prepara la firma guardada o el formulario de recepción, según el estado
+    # del despacho.
     contexto = contexto_operativo(request.user)
     despacho = _obtener_comprobante(request.user, contexto, despacho_id)
     recepcion_firmada = getattr(despacho, "recepcion", None)
@@ -72,6 +77,7 @@ def comprobante_despacho(request, despacho_id):
 
 
 def _obtener_comprobante(usuario, contexto, despacho_id, *, firmado=False):
+    # Busca el despacho dentro del conjunto que el usuario está autorizado a consultar.
     if "despacho" not in contexto["modulos_operativos"]:
         raise PermissionDenied
     # El enlace directo al PDF tiene los mismos permisos que la pantalla del comprobante.
@@ -85,6 +91,7 @@ def _obtener_comprobante(usuario, contexto, despacho_id, *, firmado=False):
 @require_GET
 @never_cache
 def descargar_comprobante_despacho(request, despacho_id):
+    # Genera y descarga el PDF de un despacho cuya recepción ya fue firmada.
     contexto = contexto_operativo(request.user)
     despacho = _obtener_comprobante(request.user, contexto, despacho_id, firmado=True)
     archivo = generar_comprobante_firmado(despacho, despacho.recepcion)
@@ -97,6 +104,7 @@ def descargar_comprobante_despacho(request, despacho_id):
 @facultad_requerida("firmar_recepcion")
 @require_POST
 def registrar_recepcion(request, despacho_id):
+    # Vincula la firma y su auditoría al despacho. Una recepción ya firmada se conserva.
     form = RecepcionDespachoForm(request.POST)
     if not form.is_valid():
         messages.error(request, form.errors["firma"][0])
@@ -171,6 +179,8 @@ def articulo_por_codigo(request):
 
 
 def guardar_despacho(usuario, datos):
+    # Confirma juntos la baja de stock, el despacho, el costo de la obra y la auditoría. Envía el
+    # respaldo después de confirmar la transacción.
     try:
         obra_id, articulo_id, cantidad = [int(str(datos[campo])) for campo in ("obra", "articulo", "cantidad")]
     except (KeyError, ValueError) as error:
@@ -237,6 +247,7 @@ def guardar_despacho(usuario, datos):
 
 @facultad_requerida("despachar")
 def procesar_despacho(request):
+    # Adapta el formulario web a la operación de despacho y muestra el resultado en la pantalla.
     if request.method != "POST":
         return redirect("despachos")
     try:
@@ -255,6 +266,8 @@ def procesar_despacho(request):
 
 @facultad_requerida("despachar")
 def obras_buscar(request):
+    # Devuelve las coincidencias para el autocompletado, limitadas a obras que pueden recibir
+    # materiales.
     q = request.GET.get("q", "").strip()
     # Las consultas cortas suelen traer demasiadas coincidencias para una lista de sugerencias.
     if len(q) < 3:

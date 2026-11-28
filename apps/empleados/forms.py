@@ -18,9 +18,12 @@ class EmpleadoForm(forms.ModelForm):
         }
 
     def clean_rut(self):
+        # Guarda el RUT del empleado en una escritura común para reconocer otros formatos del mismo
+        # número.
         return normalizar_rut(self.cleaned_data["rut"])
 
     def clean(self):
+        # Comprueba que la fecha de término del contrato sea compatible con la fecha de ingreso.
         datos = super().clean()
         ingreso = datos.get("fecha_ingreso")
         termino = datos.get("fecha_termino_contrato")
@@ -39,6 +42,7 @@ class VacacionForm(forms.ModelForm):
         }
 
     def clean(self):
+        # Valida el orden de las fechas del período de vacaciones.
         datos = super().clean()
         desde = datos.get("desde")
         hasta = datos.get("hasta")

@@ -9,6 +9,7 @@ from apps.bodega.migration_operations import AddFieldIfMissing
 
 
 def recrear_triggers_sqlite(apps, schema_editor):
+    # Restablece la protección del Cardex después de los cambios de tabla que necesita SQLite.
     if schema_editor.connection.vendor != 'sqlite':
         return
     tabla = apps.get_model('bodega', 'MovimientoCardex')._meta.db_table

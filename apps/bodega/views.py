@@ -21,12 +21,15 @@ MODULOS_OPERATIVOS = (
     ("compras", "Compras", "fa-cart-shopping", "compras"),
     ("finanzas", "Finanzas", "fa-coins", "finanzas"),
     ("administracion", "Empleados", "fa-users", "empleados:empleados"),
+    ("usuarios", "Usuarios", "fa-users-gear", "usuarios"),
     ("reportes", "Reportes", "fa-chart-bar", "reportes:inicio"),
 )
 MODULOS_DEL_PANEL = {"bodega", "auditoria", "compras", "finanzas"}
 
 
 def contexto_operativo(usuario):
+    # Arma el menú y los permisos del usuario para que todas las pantallas del panel muestren sus
+    # opciones.
     permisos = permisos_de(usuario)
     rol = permisos["rol"]
     accesos = ACCESO.get(rol, ())
@@ -40,6 +43,7 @@ def contexto_operativo(usuario):
         "compras": "compras" in accesos,
         "finanzas": permisos["ver_costos"],
         "administracion": permisos["ver_empleados"],
+        "usuarios": permisos["gestionar_usuarios"],
         "reportes": any(permisos[f"reporte_{tipo}"] for tipo in ("ingresos", "egresos", "inventario", "cardex")),
     }
     menu = {
@@ -59,6 +63,8 @@ def contexto_operativo(usuario):
 
 
 def indicadores_inicio(contexto):
+    # Calcula los indicadores que el rol puede consultar. Las compras y los movimientos mensuales
+    # usan la fecha de Chile.
     permisos = contexto["perm"]
     with timezone.override("America/Santiago"):
         hoy = timezone.localdate()
@@ -114,6 +120,8 @@ def indicadores_inicio(contexto):
 
 @login_required
 def vista_bodega(request, modulo=None):
+    # Muestra el módulo solicitado. Cuando se abre Bodega sin indicar un módulo, elige el primero
+    # disponible para el usuario.
     contexto = contexto_operativo(request.user)
     permisos = contexto["perm"]
     menu = contexto["modulos_operativos"]
@@ -161,6 +169,8 @@ def vista_bodega(request, modulo=None):
 
 @login_required
 def vista_cardex(request):
+    # Ordena la bitácora desde el evento más reciente y la divide en páginas para facilitar la
+    # búsqueda.
     contexto = contexto_operativo(request.user)
     auditoria = contexto["modulos_operativos"].get("auditoria")
     if auditoria is None:

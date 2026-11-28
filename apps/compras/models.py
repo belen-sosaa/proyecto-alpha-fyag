@@ -31,10 +31,12 @@ class EntidadComercial(models.Model):
 
     @classmethod
     def proveedores(cls):
+        # Incluye las entidades que venden a la empresa, incluso si también son clientes.
         return cls.objects.filter(Q(tipo_entidad__iexact="PROVEEDOR") | Q(tipo_entidad__iexact="AMBOS"))
 
     @classmethod
     def clientes(cls):
+        # Incluye las entidades que pueden figurar como mandantes de una obra.
         return cls.objects.filter(Q(tipo_entidad__iexact="CLIENTE") | Q(tipo_entidad__iexact="AMBOS"))
 
     class Meta:
@@ -42,6 +44,7 @@ class EntidadComercial(models.Model):
         verbose_name_plural = "Entidades comerciales"
 
     def __str__(self):
+        # Usa la razón social como etiqueta de la ficha comercial.
         return self.razon_social
 
 
@@ -85,6 +88,8 @@ class FacturaCompra(models.Model):
     )
 
     def calcular_totales(self):
+        # Suma el costo de las líneas, descuenta el importe general y calcula el IVA que corresponde
+        # al documento.
         subtotal = sum(
             (Decimal(d.cantidad) * Decimal(d.costo_unitario_neto_final) for d in self.detalles.all()),
             Decimal("0.00"),
@@ -108,6 +113,7 @@ class FacturaCompra(models.Model):
         ]
 
     def __str__(self):
+        # Identifica el documento de compra por su tipo, folio y proveedor.
         return f"{self.get_tipo_documento_display()} {self.folio} · {self.proveedor}"
 
 

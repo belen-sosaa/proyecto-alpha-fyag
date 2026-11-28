@@ -52,11 +52,11 @@ class RolesTests(TestCase):
             with self.subTest(rol=rol):
                 self.assertEqual(puede(usuario, "emitir_oc"), rol in (FINANZAS, GERENTE))
 
-    def test_ti_y_gerente_pueden_gestionar_usuarios(self):
+    def test_solo_gerente_puede_gestionar_usuarios(self):
         for rol, usuario in self.usuarios.items():
             with self.subTest(rol=rol):
-                self.assertEqual(puede(usuario, "gestionar_usuarios"), rol in (ADMIN_TI, GERENTE))
-        self.assertEqual(claves_de(self.usuarios[ADMIN_TI]), ("panel", "usuarios"))
+                self.assertEqual(puede(usuario, "gestionar_usuarios"), rol == GERENTE)
+        self.assertEqual(claves_de(self.usuarios[ADMIN_TI]), ("panel",))
 
     def test_gerente_tiene_todas_las_facultades_operativas(self):
         gerente = self.usuarios[GERENTE]

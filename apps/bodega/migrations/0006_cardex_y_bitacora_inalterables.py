@@ -14,6 +14,7 @@ PARAMETRO_CONDICION = 'condition' if DJANGO_VERSION >= (5, 1) else 'check'
 
 
 def proteger_historial(apps, schema_editor):
+    # Instala reglas en la base para conservar los movimientos del Cardex y los eventos de la bitácora.
     vendor = schema_editor.connection.vendor
     quote = schema_editor.quote_name
     if vendor == 'postgresql':

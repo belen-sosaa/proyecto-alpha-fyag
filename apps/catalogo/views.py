@@ -15,6 +15,7 @@ from apps.despachos.models import Despacho
 
 
 def contexto_catalogo(usuario, titulo="Catálogo de insumos"):
+    # Marca el Catálogo como sección activa y prepara el título de la pantalla.
     contexto = contexto_operativo(usuario)
     contexto.update(modulo_actual=contexto["modulos_operativos"]["catalogo"], titulo_panel=titulo)
     return contexto
@@ -36,6 +37,8 @@ def datos_articulo(articulo):
 
 
 def _finalizar_guardado_catalogo(request, articulo, datos, mensaje):
+    # Intenta guardar la ficha técnica después del alta o la edición. Si MongoDB falla, conserva el
+    # artículo y avisa dónde reintentar.
     try:
         if datos:
             identificador = guardar_especificaciones(articulo.pk, datos)
@@ -56,6 +59,8 @@ def _finalizar_guardado_catalogo(request, articulo, datos, mensaje):
 
 @facultad_requerida("ver_catalogo")
 def catalogo_listar(request):
+    # Busca artículos por código, descripción o ubicación y permite acotar los resultados a una
+    # categoría.
     busqueda = request.GET.get("q", "").strip()
     categoria_id = request.GET.get("categoria", "").strip()
     articulos = Articulo.objects.select_related("categoria").order_by("sku")
@@ -108,6 +113,8 @@ def articulo_crear(request):
 
 @facultad_requerida("ingresar_articulo")
 def catalogo_crear(request):
+    # Crea el insumo y guarda su auditoría antes de intentar registrar las especificaciones
+    # técnicas.
     contexto = contexto_catalogo(request.user, "Crear insumo")
     form = ArticuloCatalogoForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
@@ -135,6 +142,7 @@ def catalogo_crear(request):
 
 @facultad_requerida("editar_articulo")
 def catalogo_editar(request, pk):
+    # Guarda los cambios de la ficha y deja en la bitácora los datos anteriores y los nuevos.
     contexto = contexto_catalogo(request.user, "Editar insumo")
     if request.method == "POST":
         form = None
@@ -174,6 +182,7 @@ def catalogo_editar(request, pk):
 
 @facultad_requerida("eliminar_articulo")
 def catalogo_eliminar(request, pk):
+    # Comprueba que el insumo esté sin stock y sin registros asociados antes de eliminarlo.
     articulo = get_object_or_404(Articulo, pk=pk)
     if request.method == "POST":
         try:
@@ -224,6 +233,8 @@ def catalogo_eliminar(request, pk):
 
 @facultad_requerida("ver_catalogo")
 def articulo_detalle(request, pk):
+    # Muestra la ficha del insumo y añade el historial de compras cuando el rol puede consultar
+    # costos.
     articulo = get_object_or_404(Articulo.objects.select_related("categoria"), pk=pk)
     contexto = contexto_catalogo(request.user, "Detalle del artículo")
     contexto["articulo"] = articulo

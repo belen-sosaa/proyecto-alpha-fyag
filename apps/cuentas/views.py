@@ -15,6 +15,8 @@ class AccesoView(LoginView):
 
 @never_cache
 def fallo_csrf(request, reason=""):
+    # Cuando vence el formulario de inicio de sesión, lo vuelve a mostrar para que el usuario pueda
+    # reintentar.
     if request.method != "POST" or not request.resolver_match or request.resolver_match.url_name != "login":
         return csrf_failure(request, reason=reason)
 

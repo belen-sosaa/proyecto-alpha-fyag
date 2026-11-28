@@ -24,6 +24,8 @@ class ObraForm(forms.ModelForm):
         widgets = {"fecha_creacion": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"})}
 
     def __init__(self, *args, **kwargs):
+        # Configura los campos de la ficha según si se trata de una obra nueva o una que ya tenía
+        # datos registrados.
         super().__init__(*args, **kwargs)
         # Conserva el cliente anterior incluso si su clasificación comercial cambió.
         self.fields["cliente"].queryset = EntidadComercial.objects.filter(
@@ -36,14 +38,18 @@ class ObraForm(forms.ModelForm):
             )
 
     def clean_estado(self):
+        # Conserva el estado anterior cuando el formulario deja el campo vacío.
         return self.cleaned_data["estado"] or self.instance.estado
 
     def clean_fecha_creacion(self):
+        # Distingue entre un campo omitido y uno que el usuario borró al editar.
         if "fecha_creacion" not in self.data:
             return self.instance.fecha_creacion
         return self.cleaned_data["fecha_creacion"]
 
     def clean(self):
+        # Cuando se empieza a preparar una obra, exige que queden completos el cliente, el
+        # presupuesto y el técnico.
         datos = super().clean()
         if datos.get("numero_presupuesto") or datos.get("tecnico_responsable"):
             for campo in ("cliente", "numero_presupuesto", "tecnico_responsable"):
@@ -55,6 +61,7 @@ class ObraForm(forms.ModelForm):
 @facultad_requerida("gestionar_obras")
 @require_http_methods(["GET", "POST"])
 def gestionar_obras(request, pk=None, *, nueva=False):
+    # Lista las obras o procesa la ficha de alta y edición según la ruta solicitada.
     if pk is None and not nueva and request.method == "POST":
         return HttpResponseNotAllowed(["GET"])
     contexto = contexto_operativo(request.user)
@@ -81,6 +88,8 @@ def gestionar_obras(request, pk=None, *, nueva=False):
 
 
 def ultimo_costo_material(articulo):
+    # Busca el costo neto de la compra más reciente que ya está confirmada o es histórica. Excluye
+    # las notas de crédito.
     return DetalleFactura.objects.filter(
         articulo=articulo,
         factura__estado_ingreso__in=[FacturaCompra.EstadoIngreso.CONFIRMADO, FacturaCompra.EstadoIngreso.HISTORICO],

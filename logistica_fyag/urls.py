@@ -41,6 +41,7 @@ from apps.compras.views import (
     vista_registrar_compra,
 )
 from apps.cuentas.views import AccesoView
+from apps.cuentas.usuarios import alta_usuario, cambiar_acceso_usuario, detalle_usuario, usuarios
 from apps.catalogo.views import (
     articulo_crear,
     articulo_detalle,
@@ -66,6 +67,12 @@ urlpatterns = [
     path("administracion/recursos-humanos/", include("apps.empleados.urls")),
     path('', AccesoView.as_view(), name='login'),
     path('logout/', LogoutView.as_view(http_method_names=["post", "options"]), name='logout'),
+    # La lista, la ficha y las acciones de cuentas se comprueban con el permiso de Gerencia.
+    path('usuarios/', usuarios, name='usuarios'),
+    path('usuarios/nuevo/', alta_usuario, name='usuario_crear'),
+    path('usuarios/<int:pk>/', detalle_usuario, name='usuario_detalle'),
+    path('usuarios/<int:pk>/bloquear/', cambiar_acceso_usuario, {'bloquear': True}, name='usuario_bloquear'),
+    path('usuarios/<int:pk>/desbloquear/', cambiar_acceso_usuario, {'bloquear': False}, name='usuario_desbloquear'),
     path('inicio/', vista_bodega, {'modulo': 'inicio'}, name='inicio'),
     path('operaciones/', RedirectView.as_view(pattern_name='inicio', query_string=True)),
     path('bodega/', vista_bodega, name='bodega_web'),

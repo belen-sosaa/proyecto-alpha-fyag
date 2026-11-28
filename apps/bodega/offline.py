@@ -26,10 +26,12 @@ FACULTADES = {"despacho": "despachar", "conteo": "registrar_conteo"}
 
 
 def _error(mensaje, estado):
+    # Devuelve un mensaje que la tablet puede mostrar junto a una operación pendiente o rechazada.
     return JsonResponse({"mensaje": mensaje}, status=estado)
 
 
 def _catalogo(request, permitidas):
+    # Prepara los artículos, obras y saldos que la tablet guardará para trabajar sin conexión.
     ultimo = MovimientoCardex.objects.filter(articulo_id=OuterRef("pk")).order_by("-pk").values("pk")[:1]
     articulos = Articulo.objects.annotate(ultimo_movimiento=Subquery(ultimo)).order_by("sku", "pk").values(
         "id", "sku", "descripcion", "stock_fisico", "ultimo_movimiento", "codigo_barras",
@@ -45,6 +47,8 @@ def _catalogo(request, permitidas):
 @csrf_protect
 @require_http_methods(["GET", "POST"])
 def sincronizar(request):
+    # Entrega el catálogo al consultar y registra una operación al recibirla.
+    # Cada envío tiene su propio identificador para reconocer un reintento sin duplicar el movimiento.
     if not request.user.is_authenticated:
         return _error("Inicia sesión para sincronizar tus operaciones.", 401)
     permisos = permisos_de(request.user)
@@ -60,6 +64,7 @@ def sincronizar(request):
         tipo, datos = cuerpo["tipo"], cuerpo["datos"]
         if not isinstance(tipo, str) or not isinstance(datos, dict):
             raise ValueError
+        # La huella ayuda a distinguir un reintento idéntico de un envío con datos diferentes.
         huella = hashlib.sha256(json.dumps([tipo, datos], sort_keys=True, ensure_ascii=True).encode()).hexdigest()
     except (TypeError, AttributeError, ValueError, KeyError, RecursionError):
         return _error("Envía una operación válida con su identificador único.", 400)
@@ -79,6 +84,7 @@ def sincronizar(request):
             if not nueva:
                 if operacion.huella != huella:
                     return _error("El identificador ya se utilizó para otros datos.", 409)
+                # La operación ya se guardó. Devolvemos el resultado anterior sin volver a mover stock.
                 return JsonResponse({**operacion.resultado, "repetida": True})
             if tipo == "despacho":
                 registro = guardar_despacho(request.user, datos)
@@ -106,11 +112,14 @@ def sincronizar(request):
 
 @require_GET
 def operacion_offline(request):
+    # Entrega la pantalla que el navegador puede guardar y abrir después sin señal.
     return render(request, "bodega/offline.html")
 
 
 @require_GET
 def service_worker(request):
+    # Sirve el archivo que permite al navegador guardar la pantalla offline y reintentar la
+    # sincronización.
     ruta = finders.find("js/service-worker.js")
     if not ruta:
         raise Http404

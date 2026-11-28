@@ -1,12 +1,14 @@
 from datetime import timedelta
 
 from django import forms
-from django.contrib.auth import authenticate
+from django.contrib.auth import authenticate, get_user_model
+from django.contrib.auth.forms import BaseUserCreationForm
 from django.contrib.auth.hashers import make_password
 from django.db import transaction
 from django.utils import timezone
 
 from apps.bodega.models import PerfilUsuario, normalizar_rut
+from .roles import ROLES
 
 
 MAX_INTENTOS_FALLIDOS = 5
@@ -22,7 +24,7 @@ def autenticar_rut(request, rut, password):
         .filter(rut=rut)
         .first()
     )
-    if perfil is None or (
+    if perfil is None or not perfil.usuario.is_active or (
         perfil.bloqueado_hasta and perfil.bloqueado_hasta > timezone.now()
     ):
         # Se calcula un hash también en estos casos para reducir diferencias de tiempo en la respuesta.
@@ -55,6 +57,8 @@ class AccesoRUTForm(forms.Form):
     password = forms.CharField(label="Contraseña", strip=False, widget=forms.PasswordInput)
 
     def __init__(self, request=None, *args, **kwargs):
+        # Conserva la solicitud de inicio de sesión para pasarla al sistema de autenticación de
+        # Django.
         super().__init__(*args, **kwargs)
         self.request = request
         self.usuario = None
@@ -64,6 +68,7 @@ class AccesoRUTForm(forms.Form):
         return normalizar_rut(self.cleaned_data["rut"])
 
     def clean(self):
+        # Intenta autenticar solo cuando el formulario ya tiene un RUT válido y una contraseña.
         datos = super().clean()
         rut = datos.get("rut")
         password = datos.get("password")
@@ -77,3 +82,29 @@ class AccesoRUTForm(forms.Form):
     def get_user(self):
         # LoginView toma este usuario una vez que el formulario pasó la validación.
         return self.usuario
+
+
+class AltaUsuarioForm(BaseUserCreationForm):
+    rut = forms.CharField(label="RUT", max_length=12)
+    first_name = forms.CharField(label="Nombres", max_length=150)
+    last_name = forms.CharField(label="Apellidos", max_length=150)
+    rol = forms.ChoiceField(choices=[("", "Selecciona un rol"), *((rol, rol) for rol in ROLES)])
+    field_order = ["rut", "first_name", "last_name", "rol", "password1", "password2"]
+
+    class Meta:
+        model = get_user_model()
+        fields = ("first_name", "last_name")
+
+    @staticmethod
+    def rut_en_uso(rut):
+        # Revisa el perfil y el nombre de acceso para evitar duplicados, incluso en cuentas antiguas
+        # sin perfil.
+        return PerfilUsuario.objects.filter(rut=rut).exists() or get_user_model().objects.filter(username=rut).exists()
+
+    def clean_rut(self):
+        # Normaliza el RUT y lo prepara como identificador interno de la cuenta nueva.
+        rut = normalizar_rut(self.cleaned_data["rut"])
+        if self.rut_en_uso(rut):
+            raise forms.ValidationError("Ya existe una cuenta con ese RUT.")
+        self.instance.username = rut
+        return rut

@@ -69,6 +69,8 @@ EGRESOS = {
 
 
 def _guardar_egreso(usuario, tipo, datos):
+    # Descuenta las unidades y guarda el movimiento con su auditoría. Si falla alguna parte, se
+    # revierte todo.
     cantidad = datos["cantidad"]
     proveedor = datos.get("proveedor_id")
     with transaction.atomic():
@@ -118,6 +120,7 @@ def _guardar_egreso(usuario, tipo, datos):
 @login_required
 @require_http_methods(["GET", "POST"])
 def vista_egreso(request, tipo):
+    # Abre el formulario según el tipo de salida y devuelve los errores junto a sus campos.
     facultad, formulario, titulo = EGRESOS[tipo]
     if not puede(request.user, facultad):
         raise PermissionDenied
@@ -147,10 +150,12 @@ def vista_egreso(request, tipo):
 
 
 def _error_json(codigo, mensaje, estado, campos=None):
+    # Usa el mismo formato de error en las respuestas de las APIs de egresos.
     return JsonResponse({"codigo": codigo, "mensaje": mensaje, "campos": campos or {}}, status=estado)
 
 
 def _datos_json(request, tipo):
+    # Valida los tipos de los campos JSON antes de entregarlos al formulario de egresos.
     try:
         datos = json.loads(request.body)
     except (ValueError, RecursionError) as error:
@@ -171,6 +176,8 @@ def _datos_json(request, tipo):
 
 @require_POST
 def registrar_egreso(request, tipo):
+    # Confirma una salida desde la API con las mismas validaciones de stock que usa el formulario
+    # web.
     facultad, formulario, _ = EGRESOS[tipo]
     if not request.user.is_authenticated:
         return _error_json("SESION_REQUERIDA", "Inicia sesión para continuar.", 401)
@@ -205,6 +212,8 @@ def registrar_egreso(request, tipo):
 
 
 def despachos_para_cambio():
+    # Busca partidas de obras en proceso y resta lo ya devuelto para saber cuánto queda disponible
+    # para cambiar.
     return Despacho.objects.filter(
         Q(tipo_movimiento__iexact="DESPACHO") | Q(tipo_movimiento__iexact="CAMBIO"),
         obra__estado=Obra.Estado.EN_PROCESO,
@@ -213,6 +222,8 @@ def despachos_para_cambio():
 
 class DespachoCambioField(forms.ModelChoiceField):
     def label_from_instance(self, despacho):
+        # Identifica la partida por obra, artículo y número, e indica cuántas unidades siguen en la
+        # obra.
         return f"{despacho.obra} · {despacho.articulo} · #{despacho.pk} ({despacho.cantidad - despacho.devuelto} en obra)"
 
 
@@ -224,6 +235,7 @@ class CambioForm(MermaForm):
     field_order = ["despacho_id", "cantidad", "articulo_id", "cantidad_reemplazo", "justificacion"]
 
     def __init__(self, *args, **kwargs):
+        # Carga solo los despachos que aún tienen unidades disponibles para un cambio.
         super().__init__(*args, **kwargs)
         self.fields["despacho_id"].queryset = despachos_para_cambio().select_related("obra", "articulo").order_by(
             "obra__nombre", "articulo__sku", "pk",
@@ -231,6 +243,8 @@ class CambioForm(MermaForm):
 
 
 def guardar_cambio(usuario, datos):
+    # Registra el regreso del artículo original y la salida del reemplazo en conjunto. También
+    # ajusta el costo de la obra.
     referencia = datos["despacho_id"]
     reemplazo_id = datos["articulo_id"].pk
     cantidad = datos["cantidad"]
@@ -304,6 +318,8 @@ def guardar_cambio(usuario, datos):
 @facultad_requerida("registrar_cambio")
 @require_http_methods(["GET", "POST"])
 def vista_cambio(request):
+    # Recibe el formulario de reemplazo y muestra los errores de validación sin perder los datos
+    # ingresados.
     form = CambioForm(request.POST if request.method == "POST" else None)
     if form.is_valid():
         try:

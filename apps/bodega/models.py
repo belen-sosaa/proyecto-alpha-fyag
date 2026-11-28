@@ -68,16 +68,19 @@ class PerfilUsuario(models.Model):
         verbose_name_plural = "Perfiles de usuario"
 
     def clean(self):
+        # Valida el RUT del perfil y asocia el error a ese campo para mostrarlo junto al formulario.
         try:
             self.rut = normalizar_rut(self.rut)
         except ValidationError as error:
             raise ValidationError({"rut": error}) from error
 
     def save(self, *args, **kwargs):
+        # Aplica la validación del RUT incluso cuando el perfil se guarda desde código.
         self.clean()
         return super().save(*args, **kwargs)
 
     def __str__(self):
+        # Identifica al perfil por el nombre de acceso de su cuenta.
         return self.usuario.get_username()
 
 
@@ -93,6 +96,7 @@ class Categoria(models.Model):
         verbose_name_plural = "Categorías"
 
     def __str__(self):
+        # Usa el nombre de la categoría en listas y formularios.
         return self.nombre
 
 
@@ -210,15 +214,19 @@ class Articulo(models.Model):
 
     @property
     def es_stock_critico(self):
+        # El aviso se activa si el stock llega al mínimo crítico o baja de ese nivel.
         return self.stock_fisico <= self.stock_critico
 
     def hay_stock(self, cantidad=1):
+        # Compara la cantidad solicitada con las existencias del artículo.
         return self.stock_fisico >= cantidad
 
     def verificar_nivel_critico(self):
+        # Devuelve el mismo indicador crítico que se usa al mostrar el estado del artículo.
         return self.es_stock_critico
 
     def actualizar_stock(self, delta):
+        # Cambia el saldo en memoria. Quien llama a este método decide cuándo guardarlo.
         nuevo_stock = self.stock_fisico + delta
         if nuevo_stock < 0:
             raise ValidationError("El stock físico no puede quedar negativo.")
@@ -228,6 +236,7 @@ class Articulo(models.Model):
         """Actualiza el costo promedio ponderado (PMP) y el último costo de compra."""
         costo = Decimal(costo_unitario_neto)
         if cantidad_ingresada > 0:
+            # El saldo ya incluye el ingreso. Restamos las unidades nuevas para recuperar el saldo anterior.
             stock_previo = max(0, self.stock_fisico - cantidad_ingresada)
             base_anterior = Decimal(stock_previo) * Decimal(self.costo_promedio or 0)
             nuevo_total = base_anterior + Decimal(cantidad_ingresada) * costo
@@ -249,6 +258,7 @@ class Articulo(models.Model):
 
     @property
     def estado(self):
+        # Elige la alerta más urgente cuando el artículo llega a más de un umbral.
         if self.es_stock_critico:
             return "Stock Crítico"
         if self.es_stock_bajo:
@@ -256,6 +266,7 @@ class Articulo(models.Model):
         return "Stock Normal"
 
     def save(self, *args, **kwargs):
+        # Actualiza la etiqueta de stock que se guarda en la base junto al saldo.
         self.estado_registrado = self.estado
 
         campos = kwargs.get("update_fields")
@@ -271,6 +282,7 @@ class Articulo(models.Model):
         return super().save(*args, **kwargs)
 
     def __str__(self):
+        # Muestra el SKU junto a la descripción para distinguir insumos de nombre parecido.
         return f"{self.sku} - {self.descripcion}"
 
 
@@ -311,10 +323,12 @@ class Obra(models.Model):
     cliente = models.ForeignKey("compras.EntidadComercial", on_delete=models.PROTECT, null=True, blank=True)
 
     def sumar_costo_materiales(self, monto):
+        # Añade al total de la obra un importe conocido de materiales.
         if monto is not None:
             self.costo_materiales = Decimal(self.costo_materiales or 0) + Decimal(monto)
 
     def __str__(self):
+        # Usa el nombre de la obra como etiqueta en los selectores.
         return self.nombre
 
 
@@ -325,11 +339,13 @@ class RegistroInalterable(models.Model):
         abstract = True
 
     def save(self, *args, **kwargs):
+        # Permite guardar el registro histórico al crearlo y rechaza las modificaciones posteriores.
         if not self._state.adding:
             raise ValueError(f"{self.nombre_registro} no permite modificaciones.")
         return super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
+        # Impide eliminar un movimiento o un evento de auditoría desde el modelo.
         raise ValueError(f"{self.nombre_registro} no permite eliminaciones.")
 
 
@@ -406,6 +422,8 @@ class MovimientoCardex(RegistroInalterable):
         ]
 
     def clean(self):
+        # Exige un motivo en mermas y devoluciones, y un proveedor cuando se registra una
+        # devolución.
         super().clean()
         if self.tipo in (self.Tipo.MERMA, self.Tipo.DEVOLUCION) and not (self.justificacion or "").strip():
             raise ValidationError({"justificacion": "Ingresa el motivo del egreso."})
@@ -456,6 +474,7 @@ class ConteoInventario(models.Model):
 
 
     def procesar_discrepancias(self):
+        # Filtra las líneas donde la cantidad física es distinta del saldo registrado en el conteo.
         return self.detalles.filter(~Q(stock_fisico=F("stock_sistema")))
 
 
@@ -481,4 +500,6 @@ class DetalleConteoInventario(models.Model):
 
     @property
     def diferencia(self):
+        # Resta el saldo del sistema a la cantidad contada. Un resultado negativo indica un
+        # faltante.
         return self.stock_fisico - self.stock_sistema

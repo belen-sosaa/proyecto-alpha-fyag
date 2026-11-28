@@ -15,6 +15,7 @@ class AddFieldIfMissing(migrations.AddField):
         from_state,
         to_state,
     ):
+        # Agrega una columna faltante y conserva sus datos si ya estaba en la base.
         modelo = to_state.apps.get_model(
             app_label,
             self.model_name,

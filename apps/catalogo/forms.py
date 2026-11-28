@@ -14,6 +14,8 @@ class ArticuloForm(forms.ModelForm):
         ]
 
     def clean_sku(self):
+        # Unifica el código interno en mayúsculas para detectar duplicados aunque se escriban de
+        # otra forma.
         sku = self.cleaned_data["sku"].strip().upper()
         existentes = Articulo.objects.filter(sku__iexact=sku)
         if self.instance.pk:
@@ -56,6 +58,8 @@ class ArticuloCatalogoForm(ArticuloForm):
         ]
 
     def clean_especificaciones(self):
+        # Valida las características técnicas opcionales y convierte los errores en avisos del
+        # formulario.
         datos = self.cleaned_data.get("especificaciones")
         if datos is not None:
             try:
@@ -65,6 +69,7 @@ class ArticuloCatalogoForm(ArticuloForm):
         return datos
 
     def clean(self):
+        # Comprueba que el nivel crítico quede dentro del mínimo definido en la ficha del insumo.
         datos = super().clean()
         minimo = datos.get("stock_minimo")
         critico = datos.get("stock_critico")

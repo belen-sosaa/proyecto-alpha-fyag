@@ -18,6 +18,8 @@ CARDEX_COLUMNAS = (
 
 
 def movimientos_cardex(filtros):
+    # Busca los movimientos que cumplen los filtros y trae sus datos relacionados para armar el
+    # historial.
     movimientos = MovimientoCardex.objects.select_related(
         "articulo", "obra", "usuario", "proveedor",
     ).order_by("-fecha_hora", "-pk")
@@ -41,6 +43,7 @@ def movimientos_cardex(filtros):
 
 
 def filas_cardex(movimientos):
+    # Convierte cada movimiento en una fila con el orden de columnas del reporte.
     for movimiento in movimientos:
         yield (
             timezone.localtime(movimiento.fecha_hora).strftime("%d/%m/%Y %H:%M"),
@@ -55,6 +58,7 @@ def filas_cardex(movimientos):
 
 class ReportQueryService:
     def __init__(self, request):
+        # Guarda los parámetros de la consulta y calcula si el usuario puede ver costos.
         self.request = request
         self.params = request.GET
         self.filters = {}
@@ -64,6 +68,7 @@ class ReportQueryService:
         )
 
     def get(self, report_type, form):
+        # Valida los filtros y llama a la consulta que corresponde al tipo de reporte solicitado.
         bound = form(self.params)
         valid = bound.is_valid()
         cleaned = bound.cleaned_data if valid else {}
@@ -74,6 +79,8 @@ class ReportQueryService:
         return self._inventario(cleaned, bound, valid)
 
     def _filters_ingresos(self, cleaned):
+        # Prepara los filtros de fecha, proveedor, artículo y documento que entiende la consulta de
+        # ingresos.
         return {
             "fecha_desde": cleaned.get("fecha_desde"),
             "fecha_hasta": cleaned.get("fecha_hasta"),
@@ -84,6 +91,7 @@ class ReportQueryService:
         }
 
     def _filters_egresos(self, cleaned):
+        # Prepara los filtros de fecha, tipo de salida, obra, proveedor y artículo.
         return {
             "fecha_desde": cleaned.get("fecha_desde"),
             "fecha_hasta": cleaned.get("fecha_hasta"),
@@ -94,6 +102,7 @@ class ReportQueryService:
         }
 
     def _filters_inventario(self, cleaned):
+        # Prepara los filtros por categoría, estado de existencias y texto de búsqueda.
         return {
             "categoria": cleaned.get("categoria"),
             "estado_stock": cleaned.get("estado_stock"),
@@ -101,6 +110,8 @@ class ReportQueryService:
         }
 
     def _ingresos(self, cleaned, form, valid):
+        # Combina las líneas de documentos de compra con los ajustes de entrada y calcula las sumas
+        # del reporte.
         if not valid:
             return {
                 "queryset": None,
@@ -231,6 +242,8 @@ class ReportQueryService:
         }
 
     def _egresos(self, cleaned, form, valid):
+        # Incluye solo la parte de salida de los cambios y ajustes con signo, y suma las cantidades
+        # por tipo de movimiento.
         if not valid:
             return {
                 "queryset": None,
@@ -310,6 +323,8 @@ class ReportQueryService:
         }
 
     def _inventario(self, cleaned, form, valid):
+        # Calcula el estado de cada insumo a partir del saldo actual y calcula su valorización con
+        # el precio de lista.
         if not valid:
             return {
                 "queryset": None,
