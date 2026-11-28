@@ -181,7 +181,10 @@ class ReportQueryService:
             if not estado or estado == "CONFIRMADO":
                 qs = MovimientoCardex.objects.select_related(
                     "articulo", "articulo__categoria", "usuario", "obra", "proveedor",
-                ).filter(tipo=MovimientoCardex.Tipo.AJUSTE).order_by("-fecha_hora", "-pk")
+                ).filter(
+                    Q(variacion_stock__gt=0) | Q(variacion_stock__isnull=True),
+                    tipo=MovimientoCardex.Tipo.AJUSTE,
+                ).order_by("-fecha_hora", "-pk")
                 if filters.get("fecha_desde"):
                     qs = qs.filter(fecha_hora__date__gte=filters["fecha_desde"])
                 if filters.get("fecha_hasta"):
@@ -243,12 +246,14 @@ class ReportQueryService:
         qs = MovimientoCardex.objects.select_related(
             "articulo", "articulo__categoria", "usuario", "obra", "proveedor",
         ).filter(
-            tipo__in=(
+            Q(tipo__in=(
                 MovimientoCardex.Tipo.DESPACHO,
                 MovimientoCardex.Tipo.MERMA,
                 MovimientoCardex.Tipo.DEVOLUCION,
                 MovimientoCardex.Tipo.REVERSA,
                 MovimientoCardex.Tipo.USO_INTERNO,
+            )) | Q(
+                tipo__in=(MovimientoCardex.Tipo.CAMBIO, MovimientoCardex.Tipo.AJUSTE), variacion_stock__lt=0,
             )
         ).order_by("-fecha_hora", "-pk")
         if filters.get("fecha_desde"):
@@ -274,7 +279,7 @@ class ReportQueryService:
             destination = (
                 movimiento.obra.nombre if movimiento.obra
                 else movimiento.proveedor.razon_social if movimiento.proveedor
-                else "—"
+                else movimiento.destino or "—"
             )
             rows.append({
                 "fecha": movimiento.fecha_hora,

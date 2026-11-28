@@ -8,7 +8,7 @@ class DespachoAdmin(admin.ModelAdmin):
     readonly_fields = (
         "articulo", "obra", "cantidad", "fecha_despacho", "usuario", "mongodb_id",
         "tipo_movimiento", "numero_presupuesto", "presupuesto_aplicado",
-        "tecnico_responsable", "precio_unitario_aplicado",
+        "tecnico_responsable", "precio_unitario_aplicado", "costo_unitario",
     )
 
     def has_add_permission(self, request):

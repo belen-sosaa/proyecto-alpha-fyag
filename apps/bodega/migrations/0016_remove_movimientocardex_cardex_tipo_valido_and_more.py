@@ -5,6 +5,8 @@ import django.utils.timezone
 from django.conf import settings
 from django.db import migrations, models
 
+from apps.bodega.migration_operations import AddFieldIfMissing
+
 
 def recrear_triggers_sqlite(apps, schema_editor):
     if schema_editor.connection.vendor != 'sqlite':
@@ -65,37 +67,37 @@ class Migration(migrations.Migration):
             name='ultimo_costo_compra',
             field=models.DecimalField(blank=True, decimal_places=2, editable=False, max_digits=12, null=True, verbose_name='Último costo de compra'),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='conteoinventario',
             name='estado',
             field=models.CharField(choices=[('EN_PROCESO', 'En proceso'), ('FINALIZADO', 'Finalizado')], db_default='FINALIZADO', default='FINALIZADO', max_length=20),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='movimientocardex',
             name='conteo_origen',
             field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, to='bodega.conteoinventario'),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='movimientocardex',
             name='costo_unitario',
             field=models.DecimalField(blank=True, decimal_places=2, max_digits=12, null=True),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='obra',
             name='costo_materiales',
             field=models.DecimalField(db_default=0, decimal_places=2, default=0, max_digits=14, verbose_name='costo de materiales'),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='obra',
             name='fecha_creacion',
             field=models.DateField(blank=True, default=django.utils.timezone.localdate, null=True, verbose_name='fecha de creación'),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='obra',
             name='supervisor_responsable',
             field=models.CharField(blank=True, db_default='', max_length=200, verbose_name='supervisor responsable'),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='obra',
             name='tipo_servicio',
             field=models.CharField(blank=True, choices=[('PROYECTO', 'Proyecto'), ('MANTENCION', 'Mantención'), ('CLIMATIZACION', 'Climatización'), ('ELECTRICO', 'Proyecto eléctrico'), ('EMERGENCIA', 'Emergencia'), ('GARANTIA', 'Garantía'), ('REPUESTOS', 'Venta de repuestos'), ('MEJORAS', 'Mejoras')], db_default='', max_length=30, verbose_name='tipo de servicio'),

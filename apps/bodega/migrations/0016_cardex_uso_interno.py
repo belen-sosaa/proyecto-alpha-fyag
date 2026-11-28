@@ -25,11 +25,11 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='movimientocardex',
             name='tipo',
-            field=models.CharField(choices=[('INGRESO', 'Ingreso'), ('DESPACHO', 'Despacho'), ('MERMA', 'Merma'), ('DEVOLUCION', 'Devolución'), ('AJUSTE', 'Ajuste'), ('REVERSA', 'Reversa'), ('USO_INTERNO', 'Uso interno')], max_length=11),
+            field=models.CharField(choices=[('INGRESO', 'Ingreso'), ('DESPACHO', 'Despacho'), ('MERMA', 'Merma'), ('DEVOLUCION', 'Devolución'), ('AJUSTE', 'Ajuste'), ('REVERSA', 'Reversa'), ('USO_INTERNO', 'Uso interno'), ('CAMBIO', 'Cambio de artículo')], max_length=11),
         ),
         migrations.AddConstraint(
             model_name='movimientocardex',
-            constraint=models.CheckConstraint(condition=models.Q(('tipo__in', ['INGRESO', 'DESPACHO', 'MERMA', 'DEVOLUCION', 'AJUSTE', 'REVERSA', 'USO_INTERNO'])), name='cardex_tipo_valido'),
+            constraint=models.CheckConstraint(condition=models.Q(('tipo__in', ['INGRESO', 'DESPACHO', 'MERMA', 'DEVOLUCION', 'AJUSTE', 'REVERSA', 'USO_INTERNO', 'CAMBIO'])), name='cardex_tipo_valido'),
         ),
         migrations.RunPython(restaurar_proteccion_sqlite, migrations.RunPython.noop),
     ]

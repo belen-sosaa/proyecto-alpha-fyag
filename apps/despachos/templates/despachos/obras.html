@@ -9,6 +9,9 @@
       <form method="post">
         {% csrf_token %}
         {{ form.as_p }}
+        {% if form.instance.pk %}
+          <p><strong>Costo acumulado de materiales</strong> $ {{ form.instance.costo_materiales|floatformat:"2g" }}</p>
+        {% endif %}
         <div class="acciones-ficha">
           <button type="submit">Guardar obra</button>
           <a class="boton boton-secundario" href="{% url 'obras' %}">Volver a obras</a>
@@ -25,6 +28,9 @@
             <div>
               <h2>{{ obra.nombre }}</h2>
               {% if obra.cliente %}<p>{{ obra.cliente }}</p>{% endif %}
+              <p>{{ obra.get_estado_display }}{% if obra.tipo_servicio %} · {{ obra.get_tipo_servicio_display }}{% endif %}{% if obra.fecha_creacion %} · {{ obra.fecha_creacion|date:"d/m/Y" }}{% endif %}</p>
+              {% if obra.supervisor_responsable %}<p>Supervisor {{ obra.supervisor_responsable }}</p>{% endif %}
+              <p>Costo de materiales $ {{ obra.costo_materiales|floatformat:"2g" }}</p>
               {% if obra.numero_presupuesto and obra.tecnico_responsable %}
                 <p>Presupuesto {{ obra.numero_presupuesto }} · {{ obra.tecnico_responsable }}</p>
               {% else %}

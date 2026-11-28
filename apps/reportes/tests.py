@@ -252,6 +252,22 @@ class ReportesTests(TestCase):
         for ruta in ("cardex", "cardex_excel", "cardex_pdf"):
             self.assertEqual(self.client.get(reverse(f"reportes:{ruta}")).status_code, 403)
 
+    def test_reportes_respetan_el_sentido_de_los_movimientos_nuevos(self):
+        for tipo, variacion in (("AJUSTE", 2), ("AJUSTE", -3), ("CAMBIO", 4), ("CAMBIO", -5)):
+            MovimientoCardex.objects.create(
+                tipo=tipo, cantidad=abs(variacion), variacion_stock=variacion,
+                articulo=self.articulo, usuario=self.usuarios[BODEGUERO], stock_resultante=10,
+            )
+        self.login_as(GERENTE)
+
+        ingresos = self.client.get(reverse("reportes:ingresos"), {"tipo_documento": "AJUSTE"})
+        ajustes = self.client.get(reverse("reportes:egresos"), {"tipo": "AJUSTE"})
+        cambios = self.client.get(reverse("reportes:egresos"), {"tipo": "CAMBIO"})
+
+        self.assertEqual([fila["cantidad"] for fila in ingresos.context["reporte"]["rows"]], [2])
+        self.assertEqual([fila["cantidad"] for fila in ajustes.context["reporte"]["rows"]], [3])
+        self.assertEqual([fila["cantidad"] for fila in cambios.context["reporte"]["rows"]], [5])
+
     def test_bodeguero_no_ve_costos_en_html_excel_pdf(self):
         self.login_as(BODEGUERO)
         page = self.client.get(reverse("reportes:inventario"))

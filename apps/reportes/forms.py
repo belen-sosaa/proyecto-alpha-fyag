@@ -37,7 +37,8 @@ class ReporteIngresosForm(RangoFechasForm):
 class ReporteEgresosForm(RangoFechasForm):
     tipo = forms.ChoiceField(
         choices=(("", "Todos"), ("DESPACHO", "Despacho"), ("MERMA", "Merma"),
-                 ("DEVOLUCION", "Devolución"), ("REVERSA", "Reversa"), ("USO_INTERNO", "Uso interno")),
+                 ("DEVOLUCION", "Devolución"), ("REVERSA", "Reversa"), ("USO_INTERNO", "Uso interno"),
+                 ("CAMBIO", "Cambio de artículo"), ("AJUSTE", "Ajuste")),
         required=False,
     )
     obra = forms.CharField(required=False, max_length=200)

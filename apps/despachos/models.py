@@ -14,6 +14,7 @@ class Despacho(models.Model):
     presupuesto_aplicado = models.DecimalField(max_digits=12, decimal_places=2, null=True, editable=False)
     tecnico_responsable = models.CharField(max_length=200, blank=True, editable=False, db_default="")
     precio_unitario_aplicado = models.DecimalField(max_digits=12, decimal_places=2, null=True, editable=False)
+    costo_unitario = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True, editable=False)
 
     class Meta:
         # Mantiene la tabla y los despachos creados cuando el modelo pertenecía a bodega.

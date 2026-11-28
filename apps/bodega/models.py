@@ -285,17 +285,18 @@ class Obra(models.Model):
         REPUESTOS = "REPUESTOS", "Venta de repuestos"
         MEJORAS = "MEJORAS", "Mejoras"
 
-    class EstadoObra(models.TextChoices):
-        ACTIVA = "ACTIVA", "Activa"
+    class Estado(models.TextChoices):
         EN_PROCESO = "EN_PROCESO", "En proceso"
         FINALIZADA = "FINALIZADA", "Finalizada"
         SUSPENDIDA = "SUSPENDIDA", "Suspendida"
         CANCELADA = "CANCELADA", "Cancelada"
 
+    EstadoObra = Estado
+
     nombre = models.CharField(max_length=200)
     latitud = models.FloatField(null=True, blank=True)
     longitud = models.FloatField(null=True, blank=True)
-    estado = models.CharField(max_length=20, choices=EstadoObra.choices, default=EstadoObra.ACTIVA)
+    estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.EN_PROCESO)
     presupuesto_asignado = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     numero_presupuesto = models.CharField("número de presupuesto", max_length=50, blank=True, db_default="")
     fecha_creacion = models.DateField("fecha de creación", default=timezone.localdate, null=True, blank=True)
@@ -303,7 +304,7 @@ class Obra(models.Model):
         "tipo de servicio", max_length=30, choices=TipoServicio.choices, blank=True, db_default="",
     )
     costo_materiales = models.DecimalField(
-        "costo de materiales", max_digits=14, decimal_places=2, default=0, db_default=0,
+        "costo de materiales", max_digits=24, decimal_places=2, default=0, db_default=0, editable=False,
     )
     tecnico_responsable = models.CharField("técnico responsable", max_length=200, blank=True, db_default="")
     supervisor_responsable = models.CharField("supervisor responsable", max_length=200, blank=True, db_default="")
@@ -341,30 +342,28 @@ class MovimientoCardex(RegistroInalterable):
         AJUSTE = "AJUSTE", "Ajuste"
         REVERSA = "REVERSA", "Reversa"
         USO_INTERNO = "USO_INTERNO", "Uso interno"
-<<<<<<< HEAD
         CAMBIO = "CAMBIO", "Cambio de artículo"
 
     nombre_registro = "El movimiento del Cardex"
 
     tipo = models.CharField(max_length=15, choices=Tipo.choices)
-=======
-
-    nombre_registro = "El movimiento del Cardex"
-
-    tipo = models.CharField(max_length=11, choices=Tipo.choices)
->>>>>>> 7cb0d2c7ab6b5031e4fb113264973b5e8bd33ca9
     cantidad = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     articulo = models.ForeignKey(Articulo, on_delete=models.PROTECT)
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     obra = models.ForeignKey(Obra, on_delete=models.PROTECT, null=True, blank=True)
     proveedor = models.ForeignKey("compras.EntidadComercial", on_delete=models.PROTECT, null=True, blank=True)
-    conteo_origen = models.ForeignKey("ConteoInventario", on_delete=models.PROTECT, null=True, blank=True)
     fecha_hora = models.DateTimeField(auto_now_add=True)
     # Guarda una foto del saldo después del movimiento para consultar el historial.
     stock_resultante = models.PositiveIntegerField()
-    costo_unitario = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     justificacion = models.TextField(null=True, blank=True)
     documento_referencia = models.CharField(max_length=100, blank=True, default="")
+    destino = models.CharField(max_length=200, blank=True)
+    solicitante_responsable = models.CharField(max_length=200, blank=True)
+    variacion_stock = models.IntegerField(null=True, blank=True)
+    costo_unitario = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    movimiento_original = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True)
+    despacho_origen = models.ForeignKey("despachos.Despacho", on_delete=models.PROTECT, null=True, blank=True)
+    conteo_origen = models.ForeignKey("ConteoInventario", on_delete=models.PROTECT, null=True, blank=True)
 
     class Meta:
         # La base valida cantidad y tipo aunque la escritura omita la validación del modelo.
@@ -376,14 +375,10 @@ class MovimientoCardex(RegistroInalterable):
             models.CheckConstraint(
                 name="cardex_tipo_valido",
                 **{PARAMETRO_CONDICION: models.Q(
-<<<<<<< HEAD
                     tipo__in=[
                         "INGRESO", "DESPACHO", "MERMA", "DEVOLUCION",
                         "AJUSTE", "REVERSA", "USO_INTERNO", "CAMBIO",
                     ]
-=======
-                    tipo__in=["INGRESO", "DESPACHO", "MERMA", "DEVOLUCION", "AJUSTE", "REVERSA", "USO_INTERNO"]
->>>>>>> 7cb0d2c7ab6b5031e4fb113264973b5e8bd33ca9
                 )},
             ),
             models.CheckConstraint(
@@ -397,6 +392,15 @@ class MovimientoCardex(RegistroInalterable):
                 name="cardex_proveedor_devolucion",
                 **{PARAMETRO_CONDICION: (
                     ~models.Q(tipo="DEVOLUCION") | models.Q(proveedor__isnull=False)
+                )},
+            ),
+            models.CheckConstraint(
+                name="cardex_uso_interno_responsable",
+                **{PARAMETRO_CONDICION: (
+                    ~models.Q(tipo="USO_INTERNO")
+                    # Los movimientos históricos preceden a la captura del destino y del solicitante.
+                    | models.Q(variacion_stock__isnull=True)
+                    | models.Q(destino__regex=r"\S", solicitante_responsable__regex=r"\S")
                 )},
             ),
         ]
@@ -445,12 +449,24 @@ class ConteoInventario(models.Model):
 
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     fecha_hora = models.DateTimeField(auto_now_add=True)
-    estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.FINALIZADO, db_default="FINALIZADO")
     observacion = models.TextField(blank=True)
+    estado = models.CharField(
+        max_length=20, choices=Estado.choices, default=Estado.EN_PROCESO, db_default=Estado.EN_PROCESO,
+    )
+
 
     def procesar_discrepancias(self):
         return self.detalles.filter(~Q(stock_fisico=F("stock_sistema")))
 
+
+class OperacionSincronizada(models.Model):
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    clave = models.UUIDField()
+    huella = models.CharField(max_length=64)
+    resultado = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["usuario", "clave"], name="operacion_sincronizada_unica")]
 
 class DetalleConteoInventario(models.Model):
     conteo = models.ForeignKey(ConteoInventario, related_name="detalles", on_delete=models.PROTECT)
