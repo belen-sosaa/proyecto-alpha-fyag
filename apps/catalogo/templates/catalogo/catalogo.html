@@ -122,6 +122,12 @@
         {% endfor %}
       </select>
 
+      <label>
+        <input type="checkbox" name="incluir_inactivos" value="1"
+               {% if mostrar_inactivos %}checked{% endif %}>
+        Incluir artículos inactivos
+      </label>
+
       <button type="submit" class="boton">Filtrar</button>
       <a class="boton boton-secundario" href="{% url 'catalogo_listar' %}">Limpiar filtros</a>
     </form>

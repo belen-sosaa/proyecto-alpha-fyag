@@ -66,6 +66,7 @@ from apps.catalogo.views import (
     catalogo_eliminar,
     catalogo_listar,
     catalogo_autocompletar,
+    catalogo_cambiar_estado,
 )
 from apps.despachos.views import (
     articulo_por_codigo,
@@ -118,6 +119,7 @@ urlpatterns = [
     path('articulos/por-codigo/', articulo_por_codigo, name='articulo_por_codigo'),
     path('catalogo/', catalogo_listar, name='catalogo_listar'),
     path('catalogo/api/autocompletar/', catalogo_autocompletar, name='catalogo_autocompletar'),
+    path('catalogo/<int:pk>/estado/', catalogo_cambiar_estado, name='catalogo_cambiar_estado'),
     path('catalogo/nuevo/', catalogo_crear, name='catalogo_crear'),
     path('catalogo/<int:pk>/detalle/', articulo_detalle, name='articulo_detalle'),
     path('bodega/mermas/nueva/', RedirectView.as_view(pattern_name='merma_crear')),

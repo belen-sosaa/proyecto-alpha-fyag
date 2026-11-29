@@ -6,7 +6,13 @@ from django.test import TestCase
 from django.urls import reverse
 from pymongo.errors import ServerSelectionTimeoutError
 
-from apps.bodega.models import Articulo, BitacoraAuditoria, Categoria, Obra
+from apps.bodega.models import (
+    Articulo,
+    BitacoraAuditoria,
+    Categoria,
+    MovimientoCardex,
+    Obra,
+)
 from apps.despachos.models import Despacho
 
 class CatalogoInsumosCRUDTests(TestCase):
@@ -249,6 +255,49 @@ class CatalogoInsumosCRUDTests(TestCase):
         self.assertContains(resp, "ELE-002")
         self.assertNotContains(resp, "REF-001")
 
+    def test_articulos_inactivos_se_ocultan_por_defecto_y_se_pueden_consultar(self):
+        self.client.force_login(self.admin_bodega)
+        self.insumo_sin_movimientos.activo = False
+        self.insumo_sin_movimientos.save(update_fields=["activo"])
+
+        listado = reverse("catalogo_listar")
+        self.assertNotContains(self.client.get(listado), "REF-001")
+        respuesta = self.client.get(listado, {"incluir_inactivos": "1"})
+        self.assertContains(respuesta, "REF-001")
+        self.assertContains(respuesta, "Incluir artículos inactivos")
+        self.assertContains(respuesta, "Reactivar")
+
+    def test_desactivar_y_reactivar_articulo_registra_auditoria(self):
+        self.client.force_login(self.admin_bodega)
+        url = reverse("catalogo_cambiar_estado", args=[self.insumo_sin_movimientos.pk])
+
+        self.assertRedirects(
+            self.client.post(url, {"activo": "0"}), reverse("catalogo_listar"),
+        )
+        self.insumo_sin_movimientos.refresh_from_db()
+        self.assertFalse(self.insumo_sin_movimientos.activo)
+        self.assertEqual(
+            BitacoraAuditoria.objects.get(accion="DESACTIVAR").valor_nuevo,
+            {"activo": False},
+        )
+
+        self.assertRedirects(
+            self.client.post(url, {"activo": "1"}), reverse("catalogo_listar"),
+        )
+        self.insumo_sin_movimientos.refresh_from_db()
+        self.assertTrue(self.insumo_sin_movimientos.activo)
+        self.assertEqual(BitacoraAuditoria.objects.get(accion="ACTIVAR").valor_nuevo, {"activo": True})
+
+    def test_autocompletar_no_devuelve_articulos_inactivos(self):
+        self.client.force_login(self.admin_bodega)
+        self.insumo_sin_movimientos.activo = False
+        self.insumo_sin_movimientos.save(update_fields=["activo"])
+
+        respuesta = self.client.get(
+            reverse("catalogo_autocompletar"), {"q": "780000000001"},
+        )
+        self.assertEqual(respuesta.json()["results"], [])
+
     def test_autocompletar_busca_upc_ean_limita_resultados_y_no_expone_costos(self):
         self.client.force_login(self.admin_bodega)
         articulo_ean = Articulo.objects.create(
@@ -415,6 +464,19 @@ class CatalogoInsumosCRUDTests(TestCase):
         self.assertTrue(
             Articulo.objects.filter(pk=self.insumo_con_stock.pk).exists()
         )
+
+    def test_bloquea_eliminacion_si_tiene_movimiento_cardex(self):
+        self.client.force_login(self.admin_bodega)
+        MovimientoCardex.objects.create(
+            tipo=MovimientoCardex.Tipo.INGRESO,
+            articulo=self.insumo_sin_movimientos,
+            cantidad=1,
+            stock_resultante=1,
+            usuario=self.admin_bodega,
+        )
+
+        self.client.post(reverse("catalogo_eliminar", args=[self.insumo_sin_movimientos.pk]))
+        self.assertTrue(Articulo.objects.filter(pk=self.insumo_sin_movimientos.pk).exists())
 
     def test_elimina_insumo_sin_movimientos_ni_stock(self):
         # Verifica que un insumo creado por error (con stock 0 y sin despachos)

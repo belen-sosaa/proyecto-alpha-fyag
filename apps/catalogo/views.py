@@ -7,10 +7,10 @@ from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.http import JsonResponse
 from django.urls import reverse
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_POST
 from pymongo.errors import PyMongoError
 
-from apps.bodega.models import Articulo, BitacoraAuditoria, Categoria
+from apps.bodega.models import Articulo, BitacoraAuditoria, Categoria, MovimientoCardex
 from apps.empleados.contexto import contexto_operativo
 from apps.catalogo.consultas import filtrar_insumos
 from apps.catalogo.especificaciones import guardar_especificaciones, obtener_especificaciones
@@ -88,7 +88,10 @@ def _finalizar_guardado_catalogo(request, articulo, datos, mensaje):
 def catalogo_listar(request):
     busqueda = request.GET.get("q", "").strip()
     categoria_id = request.GET.get("categoria", "").strip()
-    articulos = filtrar_insumos(busqueda, categoria_id)
+    mostrar_inactivos = request.GET.get("incluir_inactivos") == "1"
+    articulos = filtrar_insumos(
+        busqueda, categoria_id, incluir_inactivos=mostrar_inactivos,
+    )
     contexto = contexto_catalogo(request.user)
     return render(request, "catalogo/catalogo.html", {
         **contexto,
@@ -96,6 +99,7 @@ def catalogo_listar(request):
         "categorias": Categoria.objects.order_by("nombre"),
         "q": busqueda,
         "categoria_seleccionada": categoria_id,
+        "mostrar_inactivos": mostrar_inactivos,
         "mostrar_cardex": "auditoria" in contexto["modulos_operativos"],
     })
 
@@ -119,6 +123,8 @@ def catalogo_autocompletar(request):
         codigos.add(digitos[1:])
 
     articulos = Articulo.objects.filter(
+        activo=True,
+    ).filter(
         Q(sku__icontains=consulta)
         | Q(descripcion__icontains=consulta)
         | Q(codigo_barras__icontains=consulta)
@@ -249,6 +255,9 @@ def catalogo_eliminar(request, pk):
                 if Despacho.objects.filter(articulo=articulo).exists():
                     messages.error(request, "No se puede eliminar: el insumo tiene despachos.")
                     return redirect("catalogo_listar")
+                if MovimientoCardex.objects.filter(articulo=articulo).exists():
+                    messages.error(request, "No se puede eliminar: el insumo tiene movimientos en el Cardex.")
+                    return redirect("catalogo_listar")
                 if articulo.stock_fisico != 0:
                     messages.error(request, "No se puede eliminar un insumo con stock físico.")
                     return redirect("catalogo_listar")
@@ -284,6 +293,38 @@ def catalogo_eliminar(request, pk):
     return render(request, "catalogo/catalogo.html", {
         **contexto_catalogo(request.user, "Eliminar insumo"), "articulo": articulo,
     })
+
+
+@facultad_requerida("eliminar_articulo")
+@require_POST
+def catalogo_cambiar_estado(request, pk):
+    estado_solicitado = request.POST.get("activo")
+    if estado_solicitado not in {"0", "1"}:
+        messages.error(request, "Selecciona un estado válido para el artículo.")
+        return redirect("catalogo_listar")
+
+    nuevo_estado = estado_solicitado == "1"
+    with transaction.atomic():
+        articulo = get_object_or_404(
+            Articulo.objects.select_for_update(), pk=pk,
+        )
+        estado_anterior = articulo.activo
+        if estado_anterior != nuevo_estado:
+            articulo.activo = nuevo_estado
+            articulo.save(update_fields=["activo"])
+            BitacoraAuditoria.objects.create(
+                usuario=request.user,
+                accion="ACTIVAR" if nuevo_estado else "DESACTIVAR",
+                entidad="Articulo", id_registro=articulo.pk,
+                valor_anterior={"activo": estado_anterior},
+                valor_nuevo={"activo": nuevo_estado},
+                detalle="Cambio de estado operativo del artículo.",
+            )
+    messages.success(
+        request,
+        "Artículo reactivado." if nuevo_estado else "Artículo desactivado.",
+    )
+    return redirect("catalogo_listar")
 
 
 

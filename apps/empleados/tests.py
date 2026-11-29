@@ -10,6 +10,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
+from apps.bodega.models import BitacoraAuditoria
 from .models import PerfilUsuario
 from .roles import ADMIN_TI, FINANZAS, GERENTE, RRHH
 
@@ -133,6 +134,45 @@ class AccesoCsrfTests(TestCase):
             cliente.post(login, {**credenciales, "csrfmiddlewaretoken": token_nuevo}),
             reverse("inicio"),
         )
+
+
+class AuditoriaAccesoTests(TestCase):
+    def test_intento_fallido_registra_contexto_seguro_para_usuario_conocido(self):
+        usuario = get_user_model().objects.create_user(
+            username="usuario_auditable", password="clave-correcta",
+        )
+        perfil = PerfilUsuario.objects.create(usuario=usuario, rut="11.111.111-1")
+        self.client.session["flujo"] = "login"
+        self.client.session.save()
+        clave_sesion = self.client.session.session_key
+
+        respuesta = self.client.post(
+            reverse("login"),
+            {"rut": perfil.rut, "password": "incorrecta"},
+            REMOTE_ADDR="198.51.100.24",
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        evento = BitacoraAuditoria.objects.get(accion="LOGIN_FALLIDO")
+        self.assertEqual(evento.usuario_id, usuario.pk)
+        contexto = evento.valor_nuevo["contexto"]
+        self.assertEqual(contexto["ip"], "198.51.100.24")
+        self.assertEqual(len(contexto["identificador_fingerprint"]), 64)
+        self.assertNotIn("password", evento.valor_nuevo)
+        if "sesion_fingerprint" in contexto:
+            self.assertNotEqual(contexto["sesion_fingerprint"], clave_sesion)
+
+    def test_intento_fallido_con_rut_desconocido_admite_usuario_nulo(self):
+        respuesta = self.client.post(
+            reverse("login"),
+            {"rut": "11.111.111-1", "password": "incorrecta"},
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        evento = BitacoraAuditoria.objects.get(accion="LOGIN_FALLIDO")
+        self.assertIsNone(evento.usuario_id)
+        self.assertEqual(evento.id_registro, 0)
+        self.assertTrue(evento.valor_nuevo["contexto"]["identificador_fingerprint"])
 
 
 class SalidaTests(TestCase):

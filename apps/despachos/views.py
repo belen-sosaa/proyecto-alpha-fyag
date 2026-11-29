@@ -156,7 +156,7 @@ def articulo_por_codigo(request):
             filtro |= Q(codigo_barras=codigo[1:])
 
     # Dos coincidencias bastan para detectar la ambigüedad y evitar seleccionar el insumo equivocado.
-    coincidencias = list(Articulo.objects.filter(filtro).values(
+    coincidencias = list(Articulo.objects.filter(activo=True).filter(filtro).values(
         "id", "sku", "descripcion", "codigo_barras", "unidad_medida",
     )[:2])
     if not coincidencias:
@@ -197,6 +197,16 @@ def procesar_despacho(request):
             obra = Obra.objects.select_for_update().get(pk=obra_id)
             # Otro despacho del mismo artículo debe esperar hasta que quede guardado el nuevo saldo.
             articulo = Articulo.objects.select_for_update().get(pk=articulo_id)
+            estado_obra = (obra.estado or "").strip().upper().replace(" ", "_")
+            if estado_obra not in {
+                Obra.EstadoObra.ACTIVA,
+                Obra.EstadoObra.EN_PROCESO,
+            }:
+                messages.error(request, "La obra no admite nuevos despachos en su estado actual.")
+                return redirect("despachos")
+            if not articulo.activo:
+                messages.error(request, "El artículo está inactivo y no puede despacharse.")
+                return redirect("despachos")
             stock_anterior = articulo.stock_fisico
             if articulo.stock_disponible < cantidad:
                 messages.error(request, "Stock insuficiente para realizar el despacho.")
@@ -270,5 +280,14 @@ def obras_buscar(request):
     # Las consultas cortas suelen traer demasiadas coincidencias para una lista de sugerencias.
     if len(q) < 3:
         return JsonResponse([], safe=False)
-    obras = Obra.objects.filter(nombre__icontains=q).order_by("nombre", "id").values("id", "nombre")[:10]
+    obras = (
+        Obra.objects.filter(nombre__icontains=q)
+        .filter(
+            Q(estado__iexact=Obra.EstadoObra.ACTIVA)
+            | Q(estado__iexact=Obra.EstadoObra.EN_PROCESO)
+            | Q(estado__iexact="En proceso")
+        )
+        .order_by("nombre", "id")
+        .values("id", "nombre")[:10]
+    )
     return JsonResponse(list(obras), safe=False)

@@ -362,6 +362,8 @@ class BitacoraAuditoria(RegistroInalterable):
     usuario = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
+        null=True,
+        blank=True,
     )
 
     accion = models.CharField(max_length=50)

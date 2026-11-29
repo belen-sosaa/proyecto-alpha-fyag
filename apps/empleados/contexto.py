@@ -52,7 +52,7 @@ def contexto_operativo(usuario):
         menu["despacho"]["nombre"] = "Recepción de despachos"
     return {
         "panel_operativo": True,
-        "articulos": Articulo.objects.order_by("sku") if permisos["despachar"] else (),
+        "articulos": Articulo.objects.filter(activo=True).order_by("sku") if permisos["despachar"] else (),
         "rol_actual": rol,
         "perm": permisos,
         "perfil_usuario": PerfilUsuario.objects.filter(usuario_id=usuario.pk).only(

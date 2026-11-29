@@ -32,6 +32,7 @@
             <span class="estado-stock{% if articulo.es_stock_critico %} estado-stock-critico{% elif articulo.es_stock_bajo %} estado-stock-bajo{% endif %}">
               {{ articulo.estado }}{% if articulo.es_stock_bajo %} · Reponer{% endif %}
             </span>
+            {% if not articulo.activo %}<span>Inactivo</span>{% endif %}
           </td>
           <td class="inventario-acciones">
             <a class="boton boton-secundario" href="{% url 'articulo_detalle' articulo.pk %}">Ver detalle</a>
@@ -44,6 +45,16 @@
               <a class="boton boton-secundario" href="{% url 'catalogo_editar' articulo.pk %}">
                 Editar
               </a>
+            {% endif %}
+
+            {% if perm.eliminar_articulo %}
+              <form method="post" action="{% url 'catalogo_cambiar_estado' articulo.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="activo" value="{% if articulo.activo %}0{% else %}1{% endif %}">
+                <button class="boton boton-secundario" type="submit">
+                  {% if articulo.activo %}Desactivar{% else %}Reactivar{% endif %}
+                </button>
+              </form>
             {% endif %}
 
             {% if perm.eliminar_articulo %}

@@ -1,15 +1,21 @@
+import ipaddress
+import logging
 import re
 
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView, LogoutView
 from django.contrib import messages
+from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
+from django.db import DatabaseError
 from django.db import models
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.csrf import csrf_failure
@@ -27,13 +33,63 @@ from apps.despachos.models import Despacho
 from apps.empleados.contexto import MODULOS_DEL_PANEL, contexto_operativo
 from apps.empleados.decorators import facultad_requerida
 from apps.empleados.forms import AccesoRUTForm, EmpleadoForm, FotoPerfilForm, VacacionForm
-from apps.empleados.models import Empleado, PerfilUsuario, Vacacion
+from apps.empleados.models import Empleado, PerfilUsuario, Vacacion, normalizar_rut
 from apps.empleados.roles import ADMIN_BODEGA
+
+
+logger = logging.getLogger(__name__)
 
 
 class AccesoView(LoginView):
     template_name = "empleados/login.html"
     authentication_form = AccesoRUTForm
+
+    def form_invalid(self, form):
+        identificador = (self.request.POST.get("rut") or "").strip().upper()
+        try:
+            rut = normalizar_rut(identificador)
+        except ValidationError:
+            rut = ""
+        perfil = (
+            PerfilUsuario.objects.select_related("usuario").filter(rut=rut).first()
+            if rut else None
+        )
+
+        contexto = {}
+        ip_remota = self.request.META.get("REMOTE_ADDR", "")
+        try:
+            contexto["ip"] = ipaddress.ip_address(ip_remota).compressed
+        except ValueError:
+            pass
+
+        if identificador:
+            contexto["identificador_fingerprint"] = salted_hmac(
+                "apps.empleados.login_identifier",
+                rut or identificador,
+                secret=settings.SECRET_KEY,
+                algorithm="sha256",
+            ).hexdigest()
+        if self.request.session.session_key:
+            contexto["sesion_fingerprint"] = salted_hmac(
+                "apps.empleados.login_session",
+                self.request.session.session_key,
+                secret=settings.SECRET_KEY,
+                algorithm="sha256",
+            ).hexdigest()
+
+        try:
+            BitacoraAuditoria.objects.create(
+                usuario=perfil.usuario if perfil else None,
+                accion="LOGIN_FALLIDO",
+                entidad="InicioSesion",
+                id_registro=perfil.usuario_id if perfil else 0,
+                valor_nuevo={"resultado": "rechazado", "contexto": contexto},
+                detalle="Intento de inicio de sesión rechazado.",
+            )
+        except DatabaseError:
+            logger.exception("No se pudo registrar el intento fallido de inicio de sesión.")
+
+        return super().form_invalid(form)
 
 
 class CerrarSesionView(LogoutView):

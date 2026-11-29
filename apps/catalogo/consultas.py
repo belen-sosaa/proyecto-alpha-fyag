@@ -3,8 +3,10 @@ from django.db.models import Q
 from apps.bodega.models import Articulo
 
 
-def filtrar_insumos(busqueda="", categoria_id=""):
+def filtrar_insumos(busqueda="", categoria_id="", incluir_inactivos=False):
     insumos = Articulo.objects.select_related("categoria").order_by("sku")
+    if not incluir_inactivos:
+        insumos = insumos.filter(activo=True)
     if busqueda:
         insumos = insumos.filter(
             Q(sku__icontains=busqueda)

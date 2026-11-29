@@ -1,11 +1,23 @@
 import os
 
+from django.core.exceptions import ImproperlyConfigured
+
 from .settings import *  # noqa: F401,F403
 
 
 ENVIRONMENT = "staging"
-DEBUG = True
-ALLOWED_HOSTS = ["*", ".lhr.life", ".devtunnels.ms", ".onrender.com"]
+DEBUG = os.environ.get("DJANGO_DEBUG", "").strip().lower() in {"1", "true", "yes", "on"}
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get(
+        "DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1",
+    ).split(",")
+    if host.strip()
+]
+if not ALLOWED_HOSTS:
+    ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+if "*" in ALLOWED_HOSTS:
+    raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS no puede incluir '*'.")
 CSRF_TRUSTED_ORIGINS = [
     "https://*.lhr.life",
     "https://*.devtunnels.ms",
