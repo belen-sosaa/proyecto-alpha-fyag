@@ -2,7 +2,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Q, Sum
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
@@ -225,11 +225,4 @@ def vista_cardex(request):
     auditoria = contexto["modulos_operativos"].get("auditoria")
     if auditoria is None:
         raise PermissionDenied
-    movimientos = BitacoraAuditoria.objects.select_related("usuario").order_by("-fecha_hora", "-pk")
-    contexto.update(
-        modulo_actual=auditoria,
-        titulo_panel="Cardex de movimientos",
-        pagina=Paginator(movimientos, 25).get_page(request.GET.get("pagina")),
-        entidades_de_compra={"FacturaCompra", "DetalleFactura", "DetalleFacturaCompra"},
-    )
-    return render(request, "bodega/cardex.html", contexto)
+    return redirect("/reportes/cardex/")
