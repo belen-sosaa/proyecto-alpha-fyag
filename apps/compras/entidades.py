@@ -4,6 +4,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q, Value
 from django.db.models.functions import Replace
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from apps.bodega.models import Obra, normalizar_rut
@@ -97,5 +98,6 @@ def gestionar_entidades(request, pk=None, *, nueva=False):
         contexto.update(
             form=form, contactos=contactos, entidad=entidad,
             titulo_panel=f"Editar {entidad.razon_social}" if pk else "Nueva entidad",
+            volver_url=reverse("entidades"), volver_nombre="entidades",
         )
     return render(request, "compras/entidades.html", contexto)

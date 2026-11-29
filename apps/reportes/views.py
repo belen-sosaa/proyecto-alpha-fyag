@@ -220,7 +220,7 @@ def exportar_inventario_excel(request):
             for row in result["rows"]]
     totals = ["", "", "", "TOTAL", result["totals"]["unidades"], "", "", ""]
     if service.ver_costos:
-        headers += ["Precio Lista", "Valorización"]
+        headers += ["Costo unitario valorizado", "Valorización PMP"]
         rows = [[row["sku"], row["articulo"], row["categoria"], row["ubicacion"],
                  row["stock"], row["stock_minimo"], row["stock_critico"], row["estado_display"],
                  row["precio"], row["valorizacion"]] for row in result["rows"]]
@@ -243,7 +243,7 @@ def exportar_inventario_pdf(request):
             for row in result["rows"]]
     totals = ["", "", "", "TOTAL", result["totals"]["unidades"], "", "", ""]
     if service.ver_costos:
-        headers += ["Precio Lista", "Valorización"]
+        headers += ["Costo unitario valorizado", "Valorización PMP"]
         rows = [[row["sku"], row["articulo"], row["categoria"], row["ubicacion"],
                  row["stock"], row["stock_minimo"], row["stock_critico"], row["estado_display"],
                  row["precio"], row["valorizacion"]] for row in result["rows"]]

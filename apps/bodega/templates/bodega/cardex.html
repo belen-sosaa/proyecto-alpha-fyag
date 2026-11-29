@@ -4,7 +4,6 @@
 {% block title %}Cardex de movimientos · FYAG{% endblock %}
 
 {% block content %}
-  <a class="boton boton-secundario" href="{% url 'auditoria' %}">Volver a auditoría</a>
   {% if perm.reporte_cardex %}
     <a class="boton" href="{% url 'reportes:cardex' %}">Ver Cardex de materiales</a>
   {% endif %}

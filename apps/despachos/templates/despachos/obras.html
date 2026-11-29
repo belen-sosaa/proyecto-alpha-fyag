@@ -11,12 +11,10 @@
         {{ form.as_p }}
         <div class="acciones-ficha">
           <button type="submit">Guardar obra</button>
-          <a class="boton boton-secundario" href="{% url 'obras' %}">Volver a obras</a>
         </div>
       </form>
     {% else %}
       <div class="panel-cabecera">
-        <a class="boton boton-secundario" href="{% url 'despachos' %}">Volver a despachos</a>
         <a class="boton" href="{% url 'obra_crear' %}">Nueva obra</a>
       </div>
       <ul class="registros">

@@ -60,6 +60,12 @@ class EgresosTests(TestCase):
             for motivo in ("", " \t\n", None):
                 respuesta = self.post_api("registrar_merma", justificacion=motivo)
                 self.assertEqual(respuesta.status_code, 400)
+            Articulo.objects.filter(pk=self.articulo.pk).update(stock_comprometido=9)
+            self.assertEqual(
+                self.post_api("registrar_merma", cantidad=2).status_code,
+                409,
+            )
+            Articulo.objects.filter(pk=self.articulo.pk).update(stock_comprometido=0)
             self.assertEqual(self.post_api("registrar_merma", cantidad=11).status_code, 409)
         self.assertEqual(callbacks, [])
         self.assertFalse(MovimientoCardex.objects.exists())

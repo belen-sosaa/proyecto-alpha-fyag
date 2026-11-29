@@ -115,6 +115,50 @@ class ReportesTests(TestCase):
         self.assertEqual(result["totals"]["cantidad"], 5)
         self.assertContains(response, "FAC-2026-001")
 
+    def test_boleta_con_descuento_mantiene_neto_iva_y_total_en_html_excel_pdf(self):
+        boleta = FacturaCompra.objects.create(
+            proveedor=self.proveedor,
+            folio="BOL-REPORT-1",
+            tipo_documento=FacturaCompra.TipoDocumento.BOLETA,
+            fecha_emision=date(2026, 11, 25),
+            descuentos_generales=Decimal("1.00"),
+            subtotal_neto=Decimal("29.00"),
+            iva=Decimal("5.51"),
+            total=Decimal("34.51"),
+            usuario_registro=self.usuarios[FINANZAS],
+            estado_ingreso=FacturaCompra.EstadoIngreso.CONFIRMADO,
+        )
+        for neto in (Decimal("9.67"), Decimal("9.67"), Decimal("9.66")):
+            DetalleFactura.objects.create(
+                factura=boleta,
+                articulo=self.articulo,
+                cantidad=1,
+                precio_unitario_neto=Decimal("10.00"),
+                costo_unitario_neto_final=neto,
+                neto_linea_final=neto,
+            )
+
+        self.login_as(GERENTE)
+        filtros = {"tipo_documento": "BOLETA", "estado": "CONFIRMADO"}
+        pagina = self.client.get(reverse("reportes:ingresos"), filtros)
+        resumen = pagina.context["reporte"]["totals"]
+        self.assertEqual(resumen["neto"], Decimal("29.00"))
+        self.assertEqual(resumen["iva"], Decimal("5.51"))
+        self.assertEqual(resumen["total"], Decimal("34.51"))
+
+        excel = self.client.get(reverse("reportes:ingresos_excel"), filtros)
+        hoja = load_workbook(BytesIO(excel.content)).active
+        self.assertEqual(hoja.max_row, 11)
+        self.assertEqual(hoja["H11"].value, 29)
+        self.assertEqual(hoja["I11"].value, 5.51)
+        self.assertEqual(hoja["J11"].value, 34.51)
+
+        pdf = self.client.get(reverse("reportes:ingresos_pdf"), filtros)
+        texto = "\n".join(pagina.extract_text() or "" for pagina in PdfReader(BytesIO(pdf.content)).pages)
+        self.assertIn("29.00", texto)
+        self.assertIn("5.51", texto)
+        self.assertIn("34.51", texto)
+
     def test_egresos_filtra_por_tipo_obra_y_articulo(self):
         self.login_as(AUDITOR)
         response = self.client.get(reverse("reportes:egresos"), {
@@ -182,6 +226,24 @@ class ReportesTests(TestCase):
         self.assertEqual(result["totals"]["unidades"], 12)
         self.assertEqual(result["totals"]["valorizacion"], Decimal("240.00"))
 
+    def test_inventario_valoriza_con_pmp_y_usa_costos_de_respaldo(self):
+        Articulo.objects.filter(pk=self.articulo.pk).update(
+            costo_promedio=Decimal("15.00"),
+            ultimo_costo_compra=Decimal("18.00"),
+        )
+        self.login_as(GERENTE)
+        url = reverse("reportes:inventario")
+        resultado = self.client.get(url).context["reporte"]
+        fila = next(item for item in resultado["rows"] if item["sku"] == self.articulo.sku)
+        self.assertEqual(fila["precio"], Decimal("15.00"))
+        self.assertEqual(fila["valorizacion"], Decimal("180.00"))
+
+        Articulo.objects.filter(pk=self.articulo.pk).update(costo_promedio=Decimal("0.00"))
+        resultado = self.client.get(url).context["reporte"]
+        fila = next(item for item in resultado["rows"] if item["sku"] == self.articulo.sku)
+        self.assertEqual(fila["precio"], Decimal("18.00"))
+        self.assertEqual(fila["valorizacion"], Decimal("216.00"))
+
     def test_roles_autorizados_y_bloqueo_403(self):
         for rol in (GERENTE, AUDITOR, FINANZAS, ADMIN_BODEGA):
             self.login_as(rol)
@@ -239,13 +301,17 @@ class ReportesTests(TestCase):
         Articulo.objects.filter(pk=self.articulo.pk).update(stock_fisico=0)
         pagina = self.client.get(url, filtros)
         self.assertContains(pagina, "DESP-1")
-        self.assertContains(pagina, 'class="fila-stock-critico"')
+        self.assertEqual(pagina.context["filas"][0][8], 0)
         self.assertNotContains(pagina, "=1+1")
         pdf = self.client.get(reverse("reportes:cardex_pdf"), filtros)
-        self.assertIn("DESP-1", PdfReader(BytesIO(pdf.content)).pages[0].extract_text())
+        texto_pdf = PdfReader(BytesIO(pdf.content)).pages[0].extract_text()
+        self.assertIn("DESP-1", texto_pdf)
+        self.assertIn("Saldo\nStock actual\nReferencia", texto_pdf)
+        self.assertIn("2\n10\n0\nDESP-1", texto_pdf)
         excel = self.client.get(reverse("reportes:cardex_excel"), {"tipo": "USO_INTERNO"})
         libro = load_workbook(BytesIO(excel.content))
         self.assertEqual(libro.active["B7"].value, "Uso interno")
+        self.assertEqual(libro.active["I7"].value, 0)
         self.assertEqual(libro.active["J7"].value, "=1+1")
         self.assertEqual(libro.active["J7"].data_type, "s")
         self.login_as(BODEGUERO)

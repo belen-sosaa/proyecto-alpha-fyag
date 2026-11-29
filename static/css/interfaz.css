@@ -1,21 +1,71 @@
 /* Paleta y componentes compartidos por las vistas del sistema. */
 :root {
-  --fondo-ui: #f3f4f6;
-  --superficie-ui: #fff;
-  --campo-ui: #f8fafc;
-  --borde-ui: #e2e8f0;
-  --texto-ui: #172337;
-  --secundario-ui: #516075;
+  color-scheme: light;
+  --bg-canvas: #f3f4f6;
+  --bg-canvas-gradient: none;
+  --bg-surface: #fff;
+  --bg-surface-elevated: #f5f7fa;
+  --bg-input: #f8fafc;
+  --border-subtle: #e2e8f0;
+  --border-glow: #2563eb;
+  --text-primary: #172337;
+  --text-secondary: #516075;
+  --table-stripe: #f8fafc;
+  --shadow-card: 0 2px 6px rgb(15 23 42 / 5%);
+  --surface-border: 1px solid var(--border-subtle);
+  --surface-backdrop: none;
+  --fondo-ui: var(--bg-canvas);
+  --superficie-ui: var(--bg-surface);
+  --campo-ui: var(--bg-input);
+  --borde-ui: var(--border-subtle);
+  --texto-ui: var(--text-primary);
+  --secundario-ui: var(--text-secondary);
   --radio-ui: 0.75rem;
-  --sombra-ui: 0 2px 6px rgb(15 23 42 / 5%);
+  --sombra-ui: var(--shadow-card);
   --fuente-ui: Inter, system-ui, "Segoe UI", sans-serif;
+  --azul: #2563eb;
+  --azul-oscuro: #10224c;
+  --texto: var(--text-primary);
+  --secundario: var(--text-secondary);
+  --borde: var(--border-subtle);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #070a12;
+  --bg-canvas-gradient: none;
+  --bg-surface: rgb(24 27 34 / 58%);
+  --bg-surface-elevated: rgb(34 38 48 / 78%);
+  --bg-input: rgb(15 17 23 / 85%);
+  --border-subtle: rgb(255 255 255 / 9%);
+  --border-input: rgb(255 255 255 / 14%);
+  --border-glow: #38bdf8;
+  --text-primary: #f3f4f6;
+  --text-secondary: #9ca3af;
+  --table-stripe: rgb(255 255 255 / 3.5%);
+  --shadow-card:
+    0 12px 32px rgb(0 0 0 / 42%),
+    inset 0 1px 0 rgb(255 255 255 / 10%);
+  --surface-border: 1px solid rgb(255 255 255 / 10%);
+  --surface-backdrop: blur(16px);
+  --azul: #2563eb;
+  --azul-oscuro: #e5e7eb;
 }
 
 body {
-  background: var(--fondo-ui);
-  color: var(--texto-ui);
+  background-color: var(--bg-canvas);
+  background-image: var(--bg-canvas-gradient);
+  background-attachment: fixed;
+  color: var(--text-primary);
   font-family: var(--fuente-ui);
   font-size: 0.9375rem;
+}
+
+:is(.contenido, .contenido-operativo) :is(
+  .tarjeta, .panel, .card, .despacho-panel, .comprobante-despacho, #form-recepcion,
+  .precio, .tarjeta-inicio, .tarjeta-reporte
+) {
+  contain: layout paint;
 }
 
 .marca-icono {
@@ -48,10 +98,12 @@ body {
 .contenido-operativo .comprobante-despacho.despacho-registro,
 .contenido-operativo #form-recepcion {
   padding: clamp(1rem, 2.5vw, 1.625rem);
-  border: 1px solid var(--borde-ui);
+  border: var(--surface-border);
   border-radius: var(--radio-ui);
-  background: var(--superficie-ui);
-  box-shadow: var(--sombra-ui);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: var(--surface-backdrop);
+  -webkit-backdrop-filter: var(--surface-backdrop);
 }
 
 .contenido:has(> :is(.formulario-centrado, .compra-formulario, #form-conteo)),
@@ -103,15 +155,15 @@ body {
 :is(.contenido, .contenido-operativo, .lector-codigo)
   :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea) {
   max-width: 100%;
-  border: 1px solid #dbe3ed;
+  border: 1px solid var(--border-subtle);
   border-radius: 0.5rem;
-  background-color: var(--campo-ui);
-  color: var(--texto-ui);
+  background-color: var(--bg-input);
+  color: var(--text-primary);
 }
 
 :is(.contenido, .contenido-operativo, .lector-codigo) :is(input, textarea, select):focus {
-  border-color: #2563eb;
-  outline: 2px solid #93c5fd;
+  border-color: var(--border-glow);
+  outline: 2px solid var(--border-glow);
   outline-offset: 1px;
 }
 
@@ -135,6 +187,7 @@ body {
 :is(.contenido, .contenido-operativo) :is(button, a).boton-secundario:hover {
   border-color: #a9c4fa;
   background: #eff6ff;
+  color: #244579;
 }
 
 :is(.contenido, .contenido-operativo) .boton-confirmar {
@@ -144,6 +197,16 @@ body {
 }
 
 :is(.contenido, .contenido-operativo) .boton-confirmar:hover { background: #166534; }
+
+:is(.contenido, .contenido-operativo) :is(a.boton, a.accion):is(:hover, :focus-visible):not(.boton-secundario) {
+  color: #fff;
+}
+
+:is(.contenido, .contenido-operativo) :is(button, a).boton-secundario:focus-visible {
+  border-color: #a9c4fa;
+  background: #eff6ff;
+  color: #244579;
+}
 
 :is(.contenido, .contenido-operativo) .boton-confirmar:disabled {
   background: #e2e8f0;
@@ -276,7 +339,383 @@ body {
   .compra-pie { justify-items: stretch; }
 }
 
+/* El tema oscuro usa las mismas superficies semánticas en módulos y componentes. */
+:root[data-theme="dark"] .cabecera,
+:root[data-theme="dark"] .cabecera-operativa {
+  border-color: var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: var(--surface-backdrop);
+  -webkit-backdrop-filter: var(--surface-backdrop);
+}
+
+:root[data-theme="dark"] .cabecera-operativa {
+  border-bottom: 1px solid rgb(255 255 255 / 7%);
+  background: rgb(14 18 28 / 68%);
+  box-shadow: none;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+:root[data-theme="dark"] .contenido,
+:root[data-theme="dark"] .contenido-operativo--enmarcado,
+:root[data-theme="dark"] .contenido :is(.tarjeta, .panel, .card, .bg-white),
+:root[data-theme="dark"] .contenido-operativo :is(.tarjeta, .panel, .card, .despacho-panel, .comprobante-despacho, #form-recepcion, .precio, .tarjeta-inicio, .tarjeta-reporte, .bg-white) {
+  border: var(--surface-border);
+  background: rgb(24 27 34 / 56%);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: var(--surface-backdrop);
+  -webkit-backdrop-filter: var(--surface-backdrop);
+}
+
+:root[data-theme="dark"] .contenido-operativo :is(.resumen, .distribucion-stock-datos, .tarjeta-reporte-icono, .bg-slate-50, .bg-slate-100),
+:root[data-theme="dark"] .contenido :is(.resumen, .distribucion-stock-datos, .tarjeta-reporte-icono, .bg-slate-50, .bg-slate-100) {
+  border-color: var(--border-subtle);
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+}
+
+:root[data-theme="dark"] .contenido-operativo :is(.tarjeta, .panel, .card, .despacho-panel, .comprobante-despacho, #form-recepcion, .precio, .tarjeta-inicio, .tarjeta-reporte, .bg-white):is(:hover, :focus-within),
+:root[data-theme="dark"] .contenido :is(.tarjeta, .panel, .card, .bg-white):is(:hover, :focus-within),
+:root[data-theme="dark"] .contenido:is(:hover, :focus-within),
+:root[data-theme="dark"] .contenido-operativo--enmarcado:is(:hover, :focus-within) {
+  border-color: rgb(255 255 255 / 22%);
+  background: rgb(30 34 43 / 66%);
+}
+
+:root[data-theme="dark"] .compra-formulario .compra-resumen {
+  border: var(--surface-border);
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+}
+
+:root[data-theme="dark"] .barra-stock {
+  background: rgb(148 163 184 / 18%);
+}
+
+:root[data-theme="dark"] .contenido-operativo .critico {
+  color: #fda4af;
+}
+
+:root[data-theme="dark"] .contenido-operativo .bajo {
+  color: #fcd34d;
+}
+
+:root[data-theme="dark"] :is(form[method="get"], fieldset, .compra-formulario > fieldset, .compra-formulario .compra-linea, .conteo-linea) {
+  border-color: var(--border-subtle);
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+}
+
+:root[data-theme="dark"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea) {
+  border: 1px solid var(--border-input);
+  background-color: var(--bg-input);
+  color: var(--text-primary);
+  color-scheme: dark;
+}
+
+:root[data-theme="dark"] :is(input, select, textarea)::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+
+:root[data-theme="dark"] :is(input, select, textarea):is(:focus, :focus-visible) {
+  border-color: var(--border-glow);
+  outline-color: var(--border-glow);
+  box-shadow: 0 0 0 3px rgb(56 189 248 / 16%);
+}
+
+:root[data-theme="dark"] :is(label, legend, .helptext, .ficha-operativa .registro p, .distribucion-stock-cifra, .campo-alta-articulo .mensaje-codigo-alta) {
+  color: var(--text-secondary);
+}
+
+:root[data-theme="dark"] :is(h1, h2, h3, h4, p, li, dt, dd, th, td) {
+  color: inherit;
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo, .ficha-operativa) :is(h1, h2, h3, h4) {
+  color: var(--text-primary);
+}
+
+:root[data-theme="dark"] .contenido-operativo :is(.text-slate-900, .text-slate-800, .text-gray-900, .text-gray-800),
+:root[data-theme="dark"] .contenido-operativo [class~="text-slate-900"],
+:root[data-theme="dark"] .contenido-operativo [class~="text-slate-800"] {
+  color: var(--text-primary);
+}
+
+:root[data-theme="dark"] .contenido-operativo :is(.text-slate-700, .text-slate-600, .text-slate-500, .text-gray-700, .text-gray-600, .text-gray-500),
+:root[data-theme="dark"] .contenido-operativo [class~="text-slate-700"],
+:root[data-theme="dark"] .contenido-operativo [class~="text-slate-600"] {
+  color: var(--text-secondary);
+}
+
+:root[data-theme="dark"] .contenido-operativo :is(.text-red-700, .text-red-800, .text-rose-700) {
+  color: #fda4af;
+}
+
+:root[data-theme="dark"] .contenido-operativo :is(.text-blue-700, .text-blue-800) {
+  color: #7dd3fc;
+}
+
+:root[data-theme="dark"] .contenido-operativo :is(.text-amber-800, .text-amber-900) {
+  color: #fcd34d;
+}
+
+:root[data-theme="dark"] .contenido-operativo :is(.text-green-700, .text-emerald-700) {
+  color: #86efac;
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo, .pagina-operativa) a {
+  color: #7dd3fc;
+}
+
+:root[data-theme="dark"] :is(a, button, input, select, textarea):focus-visible {
+  outline-color: var(--border-glow);
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo, .ficha-operativa) :is(button, a.boton, a.accion):is(
+  .boton-secundario, .accion-secundaria, .boton-escanear, .boton-escanear-alta,
+  .bg-white, .bg-slate-50, .bg-gray-50
+),
+:root[data-theme="dark"] .contenido-operativo [data-abrir-lector],
+:root[data-theme="dark"] .contenido-operativo .despacho-resultados button {
+  border: 1px solid rgb(255 255 255 / 16%) !important;
+  background: rgb(255 255 255 / 7%) !important;
+  color: #f1f5f9 !important;
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo, .ficha-operativa) :is(button, a.boton, a.accion):is(
+  .boton-secundario, .accion-secundaria, .boton-escanear, .boton-escanear-alta,
+  .bg-white, .bg-slate-50, .bg-gray-50
+):is(:hover, :focus, :focus-visible),
+:root[data-theme="dark"] .contenido-operativo [data-abrir-lector]:is(:hover, :focus, :focus-visible),
+:root[data-theme="dark"] .contenido-operativo .despacho-resultados button:is(:hover, :focus, :focus-visible) {
+  border-color: rgb(56 189 248 / 42%) !important;
+  background: rgb(255 255 255 / 14%) !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo, .ficha-operativa) :is(
+  button[class]:not(.boton-secundario):not(.accion-secundaria):not(.boton-escanear):not(.boton-escanear-alta):not(.boton-confirmar):not(.boton-advertencia):not(.boton-peligro):not([data-abrir-lector]),
+  a.boton:not(.boton-secundario):not(.accion-secundaria):not(.boton-escanear):not(.boton-escanear-alta):not(.boton-confirmar):not(.boton-advertencia):not(.boton-peligro),
+  a.accion:not(.boton-secundario):not(.accion-secundaria):not(.boton-escanear):not(.boton-escanear-alta):not(.boton-confirmar):not(.boton-advertencia):not(.boton-peligro)
+) {
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo, .ficha-operativa) :is(
+  button[class]:not(.boton-secundario):not(.accion-secundaria):not(.boton-escanear):not(.boton-escanear-alta):not(.boton-confirmar):not(.boton-advertencia):not(.boton-peligro):not([data-abrir-lector]),
+  a.boton:not(.boton-secundario):not(.accion-secundaria):not(.boton-escanear):not(.boton-escanear-alta):not(.boton-confirmar):not(.boton-advertencia):not(.boton-peligro),
+  a.accion:not(.boton-secundario):not(.accion-secundaria):not(.boton-escanear):not(.boton-escanear-alta):not(.boton-confirmar):not(.boton-advertencia):not(.boton-peligro)
+):is(:hover, :focus, :focus-visible) {
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo, .ficha-operativa) :is(
+  .boton-confirmar:not(:disabled), .boton-advertencia:not(:disabled), .boton-peligro:not(:disabled)
+),
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo, .ficha-operativa) :is(
+  .boton-confirmar:not(:disabled), .boton-advertencia:not(:disabled), .boton-peligro:not(:disabled)
+):is(:hover, :focus, :focus-visible) {
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo, .ficha-operativa) :is(.boton-peligro:not(:disabled)) {
+  border-color: #b91c1c !important;
+  background: #b91c1c !important;
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo, .ficha-operativa) .boton-peligro:not(:disabled):is(:hover, :focus, :focus-visible) {
+  border-color: #991b1b !important;
+  background: #991b1b !important;
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo) .boton-confirmar:disabled {
+  border-color: var(--border-subtle);
+  background: #334155;
+  color: #cbd5e1;
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo) .boton-advertencia:not(:disabled) {
+  background: #92400e;
+  color: #fff7ed;
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo) .boton-advertencia:not(:disabled):is(:hover, :focus-visible) {
+  background: #a3410a;
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo) table {
+  border-color: var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo) :is(
+  .tabla-contenedor, .tabla-desplazable, .conteo-tabla
+),
+:root[data-theme="dark"] .contenido-operativo--enmarcado {
+  border-right-color: rgb(255 255 255 / 5%);
+  scrollbar-color: rgb(148 163 184 / 24%) transparent;
+  scrollbar-width: thin;
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo) :is(
+  .tabla-contenedor, .tabla-desplazable, .conteo-tabla
+)::-webkit-scrollbar,
+:root[data-theme="dark"] .contenido-operativo--enmarcado::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo) :is(
+  .tabla-contenedor, .tabla-desplazable, .conteo-tabla
+)::-webkit-scrollbar-track,
+:root[data-theme="dark"] .contenido-operativo--enmarcado::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo) :is(
+  .tabla-contenedor, .tabla-desplazable, .conteo-tabla
+)::-webkit-scrollbar-thumb,
+:root[data-theme="dark"] .contenido-operativo--enmarcado::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgb(148 163 184 / 24%);
+  background-clip: padding-box;
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo) table {
+  border-right-color: rgb(255 255 255 / 5%);
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo) thead th {
+  border-color: var(--border-subtle);
+  background: var(--bg-surface-elevated);
+  color: #cbd5e1;
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo) :is(tbody th, tbody td) {
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo) tbody tr:nth-child(even):not(.fila-stock-critico) {
+  background: var(--table-stripe);
+}
+
+:root[data-theme="dark"] :is(.contenido, .contenido-operativo) tbody tr:hover:not(.fila-stock-critico) {
+  background: rgb(56 189 248 / 8%);
+}
+
+:root[data-theme="dark"] .inventario-tabla .fila-stock-critico,
+:root[data-theme="dark"] .estado-stock-critico {
+  border-color: rgb(251 113 133 / 28%);
+  background: rgb(244 63 94 / 16%);
+  color: #fda4af;
+}
+
+:root[data-theme="dark"] .inventario-tabla .fila-stock-critico:hover {
+  background: rgb(244 63 94 / 23%);
+}
+
+:root[data-theme="dark"] .estado-stock {
+  border: 1px solid transparent;
+}
+
+:root[data-theme="dark"] .estado-stock:not(.estado-stock-bajo):not(.estado-stock-critico) {
+  border-color: rgb(74 222 128 / 28%);
+  background: rgb(22 163 74 / 15%);
+  color: #86efac;
+}
+
+:root[data-theme="dark"] .estado-stock-bajo {
+  border-color: rgb(251 191 36 / 28%);
+  background: rgb(245 158 11 / 15%);
+  color: #fcd34d;
+}
+
+:root[data-theme="dark"] .mensaje {
+  border-color: rgb(96 165 250 / 28%);
+  background: rgb(37 99 235 / 12%);
+  color: #bfdbfe;
+}
+
+:root[data-theme="dark"] .mensaje.success {
+  border-color: rgb(74 222 128 / 28%);
+  background: rgb(22 163 74 / 12%);
+  color: #86efac;
+}
+
+:root[data-theme="dark"] .mensaje.error,
+:root[data-theme="dark"] .errorlist {
+  border-color: rgb(251 113 133 / 30%);
+  background: rgb(225 29 72 / 12%);
+  color: #fda4af;
+}
+
+:root[data-theme="dark"] .mensaje.warning {
+  border-color: rgb(251 191 36 / 30%);
+  background: rgb(217 119 6 / 12%);
+  color: #fcd34d;
+}
+
+:root[data-theme="dark"] :is(.lector-codigo, .dialogo-salida) {
+  border: var(--surface-border);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: var(--surface-backdrop);
+  -webkit-backdrop-filter: var(--surface-backdrop);
+}
+
+:root[data-theme="dark"] :is(.lector-codigo, .dialogo-salida)::backdrop {
+  background: rgb(2 6 23 / 76%);
+}
+
+:root[data-theme="dark"] .dialogo-salida button:not([type="submit"]) {
+  border-color: var(--border-subtle);
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+}
+
+:root[data-theme="dark"] .dialogo-salida button:not([type="submit"]):is(:hover, :focus-visible) {
+  border-color: var(--border-glow);
+  background: #1b3156;
+  color: #f0f9ff;
+}
+
+:root[data-theme="dark"] :is(.bg-blue-50, .bg-red-50, .bg-amber-50, .bg-green-50) {
+  border-color: var(--border-subtle);
+  background: var(--bg-surface-elevated);
+}
+
 @media print {
   .contenido, .contenido-operativo { background: white; box-shadow: none; }
   .inventario-tabla table { min-width: 0; }
+
+  :root[data-theme="dark"] body {
+    background: white;
+  }
+
+  :root[data-theme="dark"] .contenido,
+  :root[data-theme="dark"] .contenido-operativo--enmarcado,
+  :root[data-theme="dark"] .contenido-operativo :is(.tarjeta, .panel, .card, .despacho-panel, .comprobante-despacho, #form-recepcion, .resumen, .precio, .tarjeta-inicio, .tarjeta-reporte, .bg-white),
+  :root[data-theme="dark"] .ficha-operativa {
+    border-color: #d1d5db;
+    background: white;
+    color: #172337;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+html[data-blur="off"] *,
+html[data-blur="off"] *::before,
+html[data-blur="off"] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }

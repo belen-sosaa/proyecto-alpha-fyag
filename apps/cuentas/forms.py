@@ -1,4 +1,5 @@
 from datetime import timedelta
+from pathlib import Path
 
 from django import forms
 from django.contrib.auth import authenticate
@@ -77,3 +78,35 @@ class AccesoRUTForm(forms.Form):
     def get_user(self):
         # LoginView toma este usuario una vez que el formulario pasó la validación.
         return self.usuario
+
+
+class FotoPerfilForm(forms.ModelForm):
+    MAX_TAMANO = 2 * 1024 * 1024
+    FORMATOS = {
+        ".jpg": "JPEG",
+        ".jpeg": "JPEG",
+        ".png": "PNG",
+        ".webp": "WEBP",
+    }
+
+    class Meta:
+        model = PerfilUsuario
+        fields = ("foto_perfil",)
+        widgets = {
+            "foto_perfil": forms.FileInput(attrs={
+                "accept": ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp",
+            }),
+        }
+
+    def clean_foto_perfil(self):
+        archivo = self.cleaned_data.get("foto_perfil")
+        if not archivo or not hasattr(archivo, "image"):
+            return archivo
+        if archivo.size > self.MAX_TAMANO:
+            raise forms.ValidationError("La foto no puede superar 2 MB.")
+
+        extension = Path(archivo.name).suffix.lower()
+        formato = self.FORMATOS.get(extension)
+        if formato is None or archivo.image.format != formato:
+            raise forms.ValidationError("La foto debe ser JPG, PNG o WEBP válido.")
+        return archivo

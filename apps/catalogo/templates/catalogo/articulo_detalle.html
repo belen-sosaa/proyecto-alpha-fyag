@@ -6,7 +6,11 @@
   <h2>{{ articulo }}</h2>
   <dl>
     <dt>Categoría</dt><dd>{{ articulo.categoria.nombre }}</dd>
-    <dt>Stock</dt><dd>{{ articulo.stock_fisico }} {{ articulo.unidad_medida }}</dd>
+    <dt>Bodega</dt><dd>{{ articulo.numero_bodega|default:"Sin asignar" }}</dd>
+    <dt>Sector</dt><dd>{{ articulo.sector_bodega|default:"Sin asignar" }}</dd>
+    <dt>Stock físico</dt><dd>{{ articulo.stock_fisico }} {{ articulo.unidad_medida }}</dd>
+    <dt>Stock comprometido</dt><dd>{{ articulo.stock_comprometido }} {{ articulo.unidad_medida }}</dd>
+    <dt>Stock disponible</dt><dd>{{ articulo.stock_disponible }} {{ articulo.unidad_medida }}</dd>
     <dt>Ubicación</dt><dd>{{ articulo.ubicacion_fisica|default:"Sin ubicación" }}</dd>
     {% if perm.ver_costos %}
       <dt>Precio de lista</dt><dd>{% if articulo.precio_lista is not None %}$ {{ articulo.precio_lista|floatformat:"2g" }}{% else %}Sin precio registrado{% endif %}</dd>
@@ -41,6 +45,5 @@
       </table>
     </div>
   {% endif %}
-  <a class="boton boton-secundario" href="{% url 'catalogo_listar' %}">Volver al catálogo</a>
   </section>
 {% endblock %}

@@ -198,7 +198,7 @@ def procesar_despacho(request):
             # Otro despacho del mismo artículo debe esperar hasta que quede guardado el nuevo saldo.
             articulo = Articulo.objects.select_for_update().get(pk=articulo_id)
             stock_anterior = articulo.stock_fisico
-            if stock_anterior < cantidad:
+            if articulo.stock_disponible < cantidad:
                 messages.error(request, "Stock insuficiente para realizar el despacho.")
                 return redirect("despachos")
             numero_presupuesto = obra.numero_presupuesto.strip()

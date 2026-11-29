@@ -41,10 +41,13 @@ class IngresoFacturaTests(TestCase):
         return self.client.post(reverse("confirmar_ingreso"), {"factura_id": factura_id},
                                 content_type="application/json")
 
-    def registrar_documento(self, tipo, folio, lineas, origen=None, proveedor=None):
+    def registrar_documento(
+        self, tipo, folio, lineas, origen=None, proveedor=None, descuentos_generales="0.00",
+    ):
         return self.client.post(reverse("registrar_factura"), {
             "proveedor_id": (proveedor or self.proveedor).pk, "folio": folio,
             "tipo_documento": tipo, "fecha_emision": "2026-11-22", "documento_origen_id": origen,
+            "descuentos_generales": descuentos_generales,
             "detalles": lineas,
         }, content_type="application/json")
 
@@ -100,6 +103,45 @@ class IngresoFacturaTests(TestCase):
         self.assertEqual(self.articulo.stock_fisico, 14)
         self.assertEqual(str(self.articulo.precio_lista), "150.00")
         self.assertEqual(MovimientoCardex.objects.get().documento_referencia, "Guía de despacho GUIA-1")
+
+    def test_factura_asociada_revaloriza_solo_las_unidades_de_su_guia(self):
+        articulo = Articulo.objects.create(
+            sku="GUIA-PMP",
+            descripcion="Material preexistente",
+            categoria=self.articulo.categoria,
+            stock_fisico=5,
+            costo_promedio=Decimal("20.00"),
+        )
+        self.client.force_login(self.usuarios[FINANZAS])
+        guia = self.registrar_documento(
+            "GUIA_DESPACHO", "GUIA-PMP-1", [
+                {"articulo_id": articulo.pk, "cantidad": 5},
+            ],
+        )
+        self.assertEqual(guia.status_code, 201, guia.content)
+        self.client.force_login(self.usuarios[BODEGUERO])
+        self.assertEqual(self.confirmar(guia.json()["id"]).status_code, 201)
+        articulo.refresh_from_db()
+        self.assertEqual(articulo.stock_fisico, 10)
+        self.assertEqual(articulo.costo_promedio, Decimal("20.00"))
+
+        self.client.force_login(self.usuarios[FINANZAS])
+        factura = self.registrar_documento(
+            "FACTURA", "FACT-PMP-1", [
+                {"articulo_id": articulo.pk, "cantidad": 2, "precio_unitario_neto": "10.00"},
+                {"articulo_id": articulo.pk, "cantidad": 3, "precio_unitario_neto": "30.00"},
+            ],
+            origen=guia.json()["id"],
+        )
+        self.assertEqual(factura.status_code, 201, factura.content)
+        self.client.force_login(self.usuarios[BODEGUERO])
+        confirmacion = self.confirmar(factura.json()["id"])
+        self.assertEqual(confirmacion.status_code, 201, confirmacion.content)
+        self.assertEqual(confirmacion.json()["movimientos"], [])
+        articulo.refresh_from_db()
+        self.assertEqual(articulo.stock_fisico, 10)
+        self.assertEqual(articulo.costo_promedio, Decimal("21.00"))
+        self.assertEqual(articulo.ultimo_costo_compra, Decimal("22.00"))
 
     def test_nota_de_credito_limita_stock_e_importe_y_conserva_la_factura(self):
         self.client.force_login(self.usuarios[ADMIN_BODEGA])
@@ -256,6 +298,91 @@ class IngresoFacturaTests(TestCase):
         self.client.force_login(self.usuarios[BODEGUERO])
         self.assertEqual(self.client.get(ruta).status_code, 403)
 
+    def test_boleta_independiente_prorratea_descuento_y_actualiza_pmp(self):
+        self.client.force_login(self.usuarios[FINANZAS])
+        articulo = Articulo.objects.create(
+            sku="BOL-1", descripcion="Material de boleta", categoria=self.articulo.categoria,
+        )
+        respuesta = self.registrar_documento(
+            "BOLETA",
+            "BOL-2026-1",
+            [{"articulo_id": articulo.pk, "cantidad": 3, "precio_unitario_neto": "10.00"}],
+            descuentos_generales="1.00",
+        )
+        self.assertEqual(respuesta.status_code, 201, respuesta.content)
+        datos = respuesta.json()
+        self.assertIsNone(datos["documento_origen_id"])
+        self.assertEqual(datos["subtotal_neto"], "29.00")
+        self.assertEqual(datos["iva"], "5.51")
+        detalle = DetalleFactura.objects.get(factura_id=datos["id"])
+        self.assertEqual(detalle.neto_linea_final, Decimal("29.00"))
+        self.assertEqual(detalle.costo_unitario_neto_final, Decimal("9.67"))
+
+        self.client.force_login(self.usuarios[BODEGUERO])
+        confirmacion = self.confirmar(datos["id"])
+        self.assertEqual(confirmacion.status_code, 201, confirmacion.content)
+        articulo.refresh_from_db()
+        self.assertEqual(articulo.stock_fisico, 3)
+        self.assertEqual(articulo.costo_promedio, Decimal("9.67"))
+        self.assertEqual(articulo.ultimo_costo_compra, Decimal("9.67"))
+        movimiento = MovimientoCardex.objects.get(articulo=articulo)
+        self.assertEqual(movimiento.tipo, MovimientoCardex.Tipo.INGRESO)
+        self.assertEqual(movimiento.documento_referencia, "Boleta BOL-2026-1")
+
+    def test_compras_sucesivas_ponderan_el_costo_por_stock(self):
+        articulo = Articulo.objects.create(
+            sku="PMP-1", descripcion="Material PMP", categoria=self.articulo.categoria,
+        )
+        self.client.force_login(self.usuarios[FINANZAS])
+        primera = self.registrar_documento(
+            "FACTURA", "PMP-1", [
+                {"articulo_id": articulo.pk, "cantidad": 2, "precio_unitario_neto": "10.00"},
+            ],
+        )
+        self.assertEqual(primera.status_code, 201, primera.content)
+        self.client.force_login(self.usuarios[BODEGUERO])
+        self.assertEqual(self.confirmar(primera.json()["id"]).status_code, 201)
+
+        self.client.force_login(self.usuarios[FINANZAS])
+        segunda = self.registrar_documento(
+            "BOLETA", "PMP-2", [
+                {"articulo_id": articulo.pk, "cantidad": 2, "precio_unitario_neto": "20.00"},
+            ],
+        )
+        self.assertEqual(segunda.status_code, 201, segunda.content)
+        self.client.force_login(self.usuarios[BODEGUERO])
+        self.assertEqual(self.confirmar(segunda.json()["id"]).status_code, 201)
+
+        articulo.refresh_from_db()
+        self.assertEqual(articulo.stock_fisico, 4)
+        self.assertEqual(articulo.costo_promedio, Decimal("15.00"))
+        self.assertEqual(articulo.ultimo_costo_compra, Decimal("20.00"))
+
+    def test_nota_credito_puede_dejar_stock_en_cero_sin_perder_trazabilidad_pmp(self):
+        articulo = Articulo.objects.create(
+            sku="NC-0", descripcion="Material devuelto", categoria=self.articulo.categoria,
+        )
+        linea = {"articulo_id": articulo.pk, "cantidad": 3, "precio_unitario_neto": "12.00"}
+        self.client.force_login(self.usuarios[FINANZAS])
+        origen = self.registrar_documento("FACTURA", "NC-ORIGEN", [linea])
+        self.assertEqual(origen.status_code, 201, origen.content)
+        self.client.force_login(self.usuarios[BODEGUERO])
+        self.assertEqual(self.confirmar(origen.json()["id"]).status_code, 201)
+
+        self.client.force_login(self.usuarios[FINANZAS])
+        credito = self.registrar_documento(
+            "NOTA_CREDITO", "NC-CERO", [linea], origen=origen.json()["id"],
+        )
+        self.assertEqual(credito.status_code, 201, credito.content)
+        self.client.force_login(self.usuarios[BODEGUERO])
+        self.assertEqual(self.confirmar(credito.json()["id"]).status_code, 201)
+
+        articulo.refresh_from_db()
+        self.assertEqual(articulo.stock_fisico, 0)
+        self.assertEqual(articulo.costo_promedio, Decimal("12.00"))
+        self.assertEqual(articulo.ultimo_costo_compra, Decimal("12.00"))
+        reversa = MovimientoCardex.objects.get(articulo=articulo, tipo=MovimientoCardex.Tipo.REVERSA)
+        self.assertEqual(reversa.stock_resultante, 0)
 
 
 class UltimosPreciosTests(TestCase):

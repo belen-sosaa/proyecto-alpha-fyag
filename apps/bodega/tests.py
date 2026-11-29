@@ -12,7 +12,16 @@ from django.urls import reverse
 from apps.compras.models import EntidadComercial, FacturaCompra
 from apps.cuentas.decorators import facultad_requerida, roles_validos
 from apps.despachos.models import Despacho
-from .models import Articulo, BitacoraAuditoria, Categoria, Obra, PerfilUsuario
+from .models import (
+    Articulo,
+    BitacoraAuditoria,
+    Categoria,
+    ConteoInventario,
+    DetalleConteoInventario,
+    MovimientoCardex,
+    Obra,
+    PerfilUsuario,
+)
 from apps.cuentas.roles import (
     ADMIN_BODEGA,
     ADMIN_TI,
@@ -203,12 +212,12 @@ class RolesTests(TestCase):
             stock_minimo=8, stock_critico=4, stock_fisico=9,
         )
         estados = (
-            (9, "Stock Normal", "", ""),
-            (8, "Stock Bajo", ' class="bajo"', " estado-stock-bajo"),
-            (5, "Stock Bajo", ' class="bajo"', " estado-stock-bajo"),
-            (4, "Stock Crítico", ' class="critico"', " estado-stock-critico"),
+            (9, "Stock Normal", ""),
+            (8, "Stock Bajo", " estado-stock-bajo"),
+            (5, "Stock Bajo", " estado-stock-bajo"),
+            (4, "Stock Crítico", " estado-stock-critico"),
         )
-        for saldo, estado, clase_bodega, clase_catalogo in estados:
+        for saldo, estado, clase_catalogo in estados:
             with self.subTest(saldo=saldo):
                 articulo.stock_fisico = saldo
                 articulo.save(update_fields=["stock_fisico"])
@@ -217,12 +226,86 @@ class RolesTests(TestCase):
                 texto = f"{estado} · Reponer" if estado == "Stock Bajo" else estado
                 self.assertContains(
                     self.client.get(reverse("bodega_web")),
-                    f"<p{clase_bodega}>{saldo} unidad · {texto}</p>", html=True,
+                    f'<span class="estado-stock{clase_catalogo}">{texto}</span>', html=True,
                 )
                 self.assertContains(
                     self.client.get(reverse("catalogo_listar")),
                     f'<span class="estado-stock{clase_catalogo}">{texto}</span>', html=True,
                 )
+
+    def test_bodega_integra_catalogo_filtrable_y_muestra_actividad_reciente(self):
+        usuario = self.usuarios[ADMIN_BODEGA]
+        self.client.force_login(usuario)
+        url = reverse("bodega_web")
+
+        respuesta_vacia = self.client.get(url)
+        self.assertContains(respuesta_vacia, "Sin despachos recientes.")
+        self.assertContains(respuesta_vacia, "Sin mermas ni devoluciones recientes.")
+        self.assertContains(respuesta_vacia, "Sin conteos registrados.")
+
+        categoria = Categoria.objects.create(nombre="Insumos de prueba")
+        articulo = Articulo.objects.create(
+            sku="QA-RECENTE", descripcion="Filtro reciente", categoria=categoria, stock_fisico=8,
+        )
+        otra_categoria = Categoria.objects.create(nombre="Otros insumos")
+        otro_articulo = Articulo.objects.create(
+            sku="QA-OTRO", descripcion="Insumo alternativo", categoria=otra_categoria, stock_fisico=3,
+        )
+        obra = Obra.objects.create(nombre="Obra reciente")
+        Despacho.objects.create(
+            articulo=articulo, obra=obra, cantidad=2, usuario=usuario,
+        )
+        MovimientoCardex.objects.create(
+            tipo=MovimientoCardex.Tipo.MERMA,
+            cantidad=1,
+            articulo=articulo,
+            usuario=usuario,
+            stock_resultante=7,
+            justificacion="Daño durante revisión",
+        )
+        conteo = ConteoInventario.objects.create(usuario=usuario)
+        DetalleConteoInventario.objects.create(
+            conteo=conteo, articulo=articulo, stock_sistema=8, stock_fisico=8,
+        )
+
+        respuesta = self.client.get(url)
+        contenido = respuesta.content.decode()
+        self.assertContains(respuesta, 'aria-label="Tabla de insumos"')
+        self.assertIn("Filtro reciente a Obra reciente", contenido)
+        self.assertIn("Merma · Filtro reciente", contenido)
+        self.assertIn("Finalizado · 1 insumo", contenido)
+        self.assertContains(respuesta, f'href="{reverse("catalogo_listar")}"')
+        self.assertNotContains(respuesta, "Nuevo despacho")
+        self.assertNotContains(respuesta, f'href="{reverse("articulo_crear")}"')
+
+        resultado_busqueda = self.client.get(url, {"q": "Filtro"})
+        self.assertContains(resultado_busqueda, "QA-RECENTE")
+        self.assertNotContains(resultado_busqueda, "QA-OTRO")
+        resultado_categoria = self.client.get(url, {"categoria": otra_categoria.pk})
+        self.assertContains(resultado_categoria, "QA-OTRO")
+        self.assertNotContains(resultado_categoria, "QA-RECENTE")
+
+        self.client.force_login(self.usuarios[BODEGUERO])
+        respuesta_bodeguero = self.client.get(url)
+        self.assertNotContains(respuesta_bodeguero, "Obra reciente")
+        self.assertNotContains(respuesta_bodeguero, "Último movimiento")
+
+    def test_bodega_pagina_el_listado_completo_de_insumos(self):
+        self.client.force_login(self.usuarios[ADMIN_BODEGA])
+        categoria = Categoria.objects.create(nombre="Paginación")
+        for indice in range(26):
+            Articulo.objects.create(
+                sku=f"PG-{indice:03}",
+                descripcion=f"Insumo {indice}",
+                categoria=categoria,
+            )
+
+        primera_pagina = self.client.get(reverse("bodega_web"))
+        self.assertContains(primera_pagina, "PG-000")
+        self.assertNotContains(primera_pagina, "PG-025")
+        segunda_pagina = self.client.get(reverse("bodega_web"), {"pagina": 2})
+        self.assertContains(segunda_pagina, "PG-025")
+        self.assertContains(segunda_pagina, "Página 2 de 2")
 
     def test_bodega_puede_despachar_y_descontar_stock(self):
         self.assertIsNotNone(finders.find("js/obra_auto.js"))

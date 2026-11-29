@@ -1,40 +1,92 @@
 {% load static %}
 <div class="fondo-menu backdrop-blur-sm" data-cerrar-menu hidden></div>
-<aside id="menu-operativo" class="menu-operativo" aria-label="Menú operativo">
-  <div class="marca">
-    <img class="marca-logo" src="{% static 'images/logo_fyag.png' %}"
-         width="1533" height="1026" alt="Frío y Agroindustria SpA">
-    <div>
-      <strong>Logística FYAG</strong>
-      <small>Control Operativo</small>
-    </div>
+<aside id="menu-operativo" class="menu-operativo" aria-label="Menú operativo" data-ambient-surface>
+  <div class="menu-fondo-animado" aria-hidden="true">
+    <span class="menu-orbe-parallax" data-ambient-layer="0.035">
+      <span class="cloud-motion cloud-motion--deep"><span class="cloud"></span></span>
+    </span>
+    <span class="menu-orbe-parallax" data-ambient-layer="0.06">
+      <span class="cloud-motion cloud-motion--cobalt"><span class="cloud"></span></span>
+    </span>
+    <span class="menu-orbe-parallax" data-ambient-layer="0.045">
+      <span class="cloud-motion cloud-motion--cyan"><span class="cloud"></span></span>
+    </span>
+    <span class="menu-orbe-parallax" data-ambient-layer="0.07">
+      <span class="cloud-motion cloud-motion--indigo"><span class="cloud"></span></span>
+    </span>
+    <span class="sheet-lightning sheet-lightning--one"></span>
+    <span class="sheet-lightning sheet-lightning--two"></span>
+    <span class="sheet-lightning sheet-lightning--three"></span>
+    <span class="menu-spotlight pointer-halo" data-ambient-spotlight></span>
   </div>
+  <div class="menu-velo" aria-hidden="true"></div>
   <button type="button" class="cerrar-menu motion-safe:transition-colors motion-safe:duration-200" data-cerrar-menu aria-label="Cerrar menú">
     <span aria-hidden="true">×</span>
   </button>
 
-  {# Los enlaces reflejan las opciones del rol. Cada vista comprueba sus permisos en el servidor. #}
-  <nav class="modulos-operativos" aria-label="Módulos operativos">
-    <p class="modulos-etiqueta" aria-hidden="true">Módulos operativos</p>
-    {% for modulo in modulos_operativos.values %}
-      <a href="{{ modulo.url }}" class="motion-safe:transition-colors motion-safe:duration-200 focus-visible:ring-2 focus-visible:ring-blue-300"{% if modulo.clave == modulo_actual.clave %} aria-current="page"{% endif %}>
-        <i class="fas {{ modulo.icono }}" aria-hidden="true"></i> {{ modulo.nombre }}
-      </a>
-    {% endfor %}
-  </nav>
-
-  <div class="perfil-operativo">
-    <div class="identidad-operativa">
-      <span class="icono-perfil shadow-inner" aria-hidden="true"><i class="fas fa-user"></i></span>
+  <div class="menu-contenido">
+    <div class="marca">
+      <img class="marca-logo" src="{% static 'images/logo_fyag.png' %}"
+           width="1533" height="1026" alt="Frío y Agroindustria SpA">
       <div>
-        <p id="nombre-usuario">{{ user.get_full_name|default:user.username }}</p>
-        <p>{{ rol_actual }}</p>
+        <strong>Logística FYAG</strong>
+        <small>Control Operativo</small>
       </div>
     </div>
-    <button type="button" class="motion-safe:transition-colors motion-safe:duration-200" data-confirmar-salida aria-haspopup="dialog" aria-controls="confirmacion-salida">
-      <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
-      <span class="salida-texto">Salir</span>
+
+    {# Catálogo se integra en Bodega; las demás opciones reflejan permisos comprobados en el servidor. #}
+    <nav class="modulos-operativos" aria-label="Módulos operativos">
+      <p class="modulos-etiqueta" aria-hidden="true">Módulos operativos</p>
+      {% for modulo in modulos_operativos.values %}
+        {% if modulo.clave != "catalogo" %}
+          <a href="{{ modulo.url }}" class="motion-safe:transition-colors motion-safe:duration-200 focus-visible:ring-2 focus-visible:ring-blue-300"{% if modulo.clave == modulo_actual.clave %} aria-current="page"{% endif %}>
+            <i class="fas {{ modulo.icono }}" aria-hidden="true"></i> {{ modulo.nombre }}
+          </a>
+        {% endif %}
+      {% endfor %}
+    </nav>
+
+    <button
+      type="button"
+      class="theme-toggle"
+      data-theme-toggle
+      aria-label="Cambiar a modo oscuro"
+      aria-pressed="false"
+    >
+      <svg data-theme-moon viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M20.2 15.4A8.6 8.6 0 0 1 8.6 3.8 8.7 8.7 0 1 0 20.2 15.4Z"></path>
+      </svg>
+      <svg data-theme-sun viewBox="0 0 24 24" aria-hidden="true" hidden>
+        <circle cx="12" cy="12" r="4"></circle>
+        <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path>
+      </svg>
+      <span data-theme-label>Modo oscuro</span>
     </button>
+
+    <div class="perfil-operativo">
+      <button
+        type="button"
+        class="identidad-operativa"
+        data-abrir-perfil
+        aria-haspopup="dialog"
+        aria-controls="panel-perfil"
+        aria-label="Abrir perfil y configuración de {{ user.get_full_name|default:user.username }}"
+      >
+        {% if perfil_usuario and perfil_usuario.foto_perfil %}
+          <img class="icono-perfil" src="{{ perfil_usuario.foto_perfil.url }}" alt="" aria-hidden="true">
+        {% else %}
+          <span class="icono-perfil shadow-inner" aria-hidden="true"><i class="fas fa-user"></i></span>
+        {% endif %}
+        <div>
+          <p id="nombre-usuario">{{ user.get_full_name|default:user.username }}</p>
+          <p>{{ rol_actual }}</p>
+        </div>
+      </button>
+      <button type="button" class="motion-safe:transition-colors motion-safe:duration-200" data-confirmar-salida aria-haspopup="dialog" aria-controls="confirmacion-salida">
+        <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
+        <span class="salida-texto">Salir</span>
+      </button>
+    </div>
   </div>
 </aside>
 

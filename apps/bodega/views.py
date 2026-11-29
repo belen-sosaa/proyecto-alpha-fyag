@@ -6,10 +6,19 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.catalogo.consultas import filtrar_insumos
 from apps.compras.models import FacturaCompra
 from apps.cuentas.roles import ACCESO, ADMIN_BODEGA, permisos_de
 from apps.despachos.models import Despacho
-from .models import Articulo, BitacoraAuditoria, MovimientoCardex, Obra
+from .models import (
+    Articulo,
+    BitacoraAuditoria,
+    Categoria,
+    ConteoInventario,
+    MovimientoCardex,
+    Obra,
+    PerfilUsuario,
+)
 
 
 MODULOS_OPERATIVOS = (
@@ -33,7 +42,11 @@ def contexto_operativo(usuario):
     recepcion = permisos["firmar_recepcion"]
     visibles = {
         "inicio": True,
-        "bodega": permisos["despachar"] or permisos["registrar_merma"],
+        "bodega": (
+            permisos["despachar"]
+            or permisos["registrar_merma"]
+            or permisos["registrar_devolucion"]
+        ),
         "despacho": permisos["despachar"] or permisos["consultar_despachos"] or recepcion,
         "catalogo": permisos["ver_catalogo"],
         "auditoria": "cardex" in accesos,
@@ -53,6 +66,9 @@ def contexto_operativo(usuario):
         "articulos": Articulo.objects.order_by("sku") if permisos["despachar"] else (),
         "rol_actual": rol,
         "perm": permisos,
+        "perfil_usuario": PerfilUsuario.objects.filter(usuario_id=usuario.pk).only(
+            "foto_perfil",
+        ).first(),
         "recepcion": recepcion,
         "modulos_operativos": menu,
     }
@@ -89,7 +105,10 @@ def indicadores_inicio(contexto):
         if permisos["reporte_ingresos"]:
             facturas = FacturaCompra.objects.filter(
                 fecha_emision__range=(inicio_mes, hoy),
-                tipo_documento=FacturaCompra.TipoDocumento.FACTURA,
+                tipo_documento__in=(
+                    FacturaCompra.TipoDocumento.FACTURA,
+                    FacturaCompra.TipoDocumento.BOLETA,
+                ),
             )
             calculos = {"cantidad": Count("pk")}
             if permisos["ver_costos"]:
@@ -135,7 +154,45 @@ def vista_bodega(request, modulo=None):
                 ultimos = ultimos.filter(usuario=request.user)
             contexto["ultimos_despachos"] = ultimos.select_related("articulo", "obra").order_by("-fecha_despacho", "-pk")[:5]
     elif modulo == "bodega":
-        contexto["existencias"] = Articulo.objects.select_related("categoria").order_by("sku")[:20]
+        if permisos["ver_catalogo"]:
+            busqueda = request.GET.get("q", "").strip()
+            categoria_id = request.GET.get("categoria", "").strip()
+            existencias = Paginator(
+                filtrar_insumos(busqueda, categoria_id),
+                25,
+            ).get_page(request.GET.get("pagina"))
+            contexto.update(
+                existencias=existencias,
+                categorias=Categoria.objects.order_by("nombre"),
+                q=busqueda,
+                categoria_seleccionada=categoria_id,
+                total_existencias=existencias.paginator.count,
+            )
+        if permisos["despachar"]:
+            despachos = Despacho.objects.filter(tipo_movimiento__iexact="DESPACHO")
+            if contexto["rol_actual"] != ADMIN_BODEGA and not permisos["consultar_despachos"]:
+                despachos = despachos.filter(usuario=request.user)
+            contexto["ultimo_despacho"] = despachos.select_related(
+                "articulo", "obra",
+            ).order_by("-fecha_despacho", "-pk").first()
+        if permisos["registrar_merma"] or permisos["registrar_devolucion"]:
+            tipos_egreso = []
+            if permisos["registrar_merma"]:
+                tipos_egreso.append(MovimientoCardex.Tipo.MERMA)
+            if permisos["registrar_devolucion"]:
+                tipos_egreso.append(MovimientoCardex.Tipo.DEVOLUCION)
+            egresos = MovimientoCardex.objects.filter(tipo__in=tipos_egreso)
+            if not permisos["reporte_cardex"]:
+                egresos = egresos.filter(usuario=request.user)
+            contexto["ultimo_egreso"] = egresos.select_related(
+                "articulo",
+            ).order_by("-fecha_hora", "-pk").first()
+        if permisos["ver_conteos"]:
+            contexto["ultimo_conteo"] = (
+                ConteoInventario.objects.annotate(articulos_contados=Count("detalles"))
+                .order_by("-fecha_hora", "-pk")
+                .first()
+            )
     elif modulo == "auditoria":
         contexto["eventos"] = BitacoraAuditoria.objects.select_related("usuario").order_by("-fecha_hora", "-pk")[:20]
     elif modulo == "compras":
@@ -144,7 +201,10 @@ def vista_bodega(request, modulo=None):
         )[:20]
     elif modulo == "finanzas":
         # Las guías registran entradas físicas. Finanzas suma las facturas y resta las notas ya aplicadas.
-        facturas = Q(tipo_documento__iexact=FacturaCompra.TipoDocumento.FACTURA)
+        facturas = Q(tipo_documento__in=(
+            FacturaCompra.TipoDocumento.FACTURA,
+            FacturaCompra.TipoDocumento.BOLETA,
+        ))
         creditos = Q(
             tipo_documento=FacturaCompra.TipoDocumento.NOTA_CREDITO,
             estado_ingreso=FacturaCompra.EstadoIngreso.CONFIRMADO, documento_origen__isnull=False,

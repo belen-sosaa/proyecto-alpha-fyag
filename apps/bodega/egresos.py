@@ -11,6 +11,7 @@ from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods, require_POST
 
+from apps.bodega.views import contexto_operativo
 from apps.compras.models import EntidadComercial
 from apps.cuentas.roles import puede
 from .models import Articulo, BitacoraAuditoria, MovimientoCardex
@@ -61,7 +62,7 @@ def _guardar_egreso(usuario, tipo, datos):
         # Lee el saldo bajo bloqueo para evitar que dos salidas descuenten el mismo stock.
         articulo = Articulo.objects.select_for_update().get(pk=datos["articulo_id"].pk)
         stock_anterior = articulo.stock_fisico
-        if cantidad > stock_anterior:
+        if cantidad > articulo.stock_disponible:
             raise StockInsuficiente("La cantidad supera el stock disponible.")
         if proveedor:
             proveedor = EntidadComercial.proveedores().get(pk=proveedor.pk)
@@ -112,7 +113,14 @@ def vista_egreso(request, tipo):
         else:
             messages.success(request, f"{movimiento.get_tipo_display()} registrada. Stock disponible: {movimiento.stock_resultante}.")
             return redirect("bodega_web")
-    contexto = {"form": form, "titulo": titulo}
+    contexto = contexto_operativo(request.user)
+    contexto.update(
+        modulo_actual=contexto["modulos_operativos"]["bodega"],
+        titulo_panel=titulo,
+        contenido_enmarcado=True,
+        titulo=titulo,
+        form=form,
+    )
     if tipo == MovimientoCardex.Tipo.DEVOLUCION:
         devoluciones = MovimientoCardex.objects.filter(tipo=tipo).select_related(
             "articulo", "proveedor",

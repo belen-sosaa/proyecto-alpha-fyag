@@ -3,10 +3,14 @@ from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
 from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404, redirect, render
+from django.http import JsonResponse
+from django.urls import reverse
+from django.views.decorators.http import require_GET
 from pymongo.errors import PyMongoError
 
 from apps.bodega.models import Articulo, BitacoraAuditoria, Categoria
 from apps.bodega.views import contexto_operativo
+from apps.catalogo.consultas import filtrar_insumos
 from apps.catalogo.especificaciones import guardar_especificaciones
 from apps.catalogo.forms import ArticuloCatalogoForm, ArticuloForm
 from apps.compras.views import ultimas_compras
@@ -29,7 +33,11 @@ def datos_articulo(articulo):
         "categoria": articulo.categoria_id,
         "unidad_medida": articulo.unidad_medida,
         "ubicacion_fisica": articulo.ubicacion_fisica,
+        "numero_bodega": articulo.numero_bodega,
+        "sector_bodega": articulo.sector_bodega,
         "stock_fisico": articulo.stock_fisico,
+        "stock_comprometido": articulo.stock_comprometido,
+        "stock_disponible": articulo.stock_disponible,
         "stock_minimo": articulo.stock_minimo,
         "stock_critico": articulo.stock_critico,
     }
@@ -58,19 +66,7 @@ def _finalizar_guardado_catalogo(request, articulo, datos, mensaje):
 def catalogo_listar(request):
     busqueda = request.GET.get("q", "").strip()
     categoria_id = request.GET.get("categoria", "").strip()
-    articulos = Articulo.objects.select_related("categoria").order_by("sku")
-    if busqueda:
-        articulos = articulos.filter(
-            Q(sku__icontains=busqueda)
-            | Q(descripcion__icontains=busqueda)
-            | Q(codigo_barras__icontains=busqueda)
-            | Q(ubicacion_fisica__icontains=busqueda)
-        )
-    if categoria_id:
-        articulos = (
-            articulos.filter(categoria_id=int(categoria_id))
-            if categoria_id.isdecimal() else articulos.none()
-        )
+    articulos = filtrar_insumos(busqueda, categoria_id)
     contexto = contexto_catalogo(request.user)
     return render(request, "catalogo/catalogo.html", {
         **contexto,
@@ -79,6 +75,51 @@ def catalogo_listar(request):
         "q": busqueda,
         "categoria_seleccionada": categoria_id,
         "mostrar_cardex": "auditoria" in contexto["modulos_operativos"],
+    })
+
+
+@facultad_requerida("ver_catalogo")
+@require_GET
+def catalogo_autocompletar(request):
+    consulta = request.GET.get("q", "").strip()
+    if not consulta:
+        return JsonResponse({"results": []})
+
+    es_codigo_numerico = all(
+        caracter.isdigit() or caracter in " -."
+        for caracter in consulta
+    )
+    digitos = "".join(caracter for caracter in consulta if caracter.isdigit())
+    codigos = {digitos} if es_codigo_numerico and digitos else set()
+    if len(digitos) == 12:
+        codigos.add(f"0{digitos}")
+    elif len(digitos) == 13 and digitos.startswith("0"):
+        codigos.add(digitos[1:])
+
+    articulos = Articulo.objects.filter(
+        Q(sku__icontains=consulta)
+        | Q(descripcion__icontains=consulta)
+        | Q(codigo_barras__icontains=consulta)
+        | Q(codigo_barras__in=codigos)
+    ).order_by("sku").only(
+        "pk", "sku", "codigo_barras", "descripcion", "unidad_medida",
+        "stock_fisico", "stock_comprometido",
+    )[:10]
+    return JsonResponse({
+        "results": [
+            {
+                "id": articulo.pk,
+                "sku": articulo.sku,
+                "codigo_barras": articulo.codigo_barras or "",
+                "descripcion": articulo.descripcion,
+                "unidad_medida": articulo.unidad_medida,
+                "stock_fisico": articulo.stock_fisico,
+                "stock_comprometido": articulo.stock_comprometido,
+                "stock_disponible": articulo.stock_disponible,
+                "url": reverse("articulo_detalle", args=[articulo.pk]),
+            }
+            for articulo in articulos
+        ]
     })
 
 
@@ -99,10 +140,10 @@ def articulo_crear(request):
         except IntegrityError:
             form.add_error(None, "No se pudo guardar. Revisa SKU y código de barras.")
         else:
-            messages.success(request, "Artículo creado correctamente.")
+            messages.success(request, "Insumo creado correctamente.")
             return redirect("bodega_web")
     return render(request, "catalogo/articulo_form.html", {
-        **contexto_catalogo(request.user, "Nuevo artículo"), "form": form,
+        **contexto_catalogo(request.user, "Nuevo insumo"), "form": form,
     })
 
 

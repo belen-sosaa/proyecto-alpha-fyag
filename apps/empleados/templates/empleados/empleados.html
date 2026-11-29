@@ -25,7 +25,6 @@
         {% if perm.gestionar_empleados %}
           <a class="boton" href="{% url 'empleados:editar' empleado.pk %}">Editar ficha</a>
         {% endif %}
-        <a class="boton boton-secundario" href="{% url 'empleados:empleados' %}">Volver a empleados</a>
       </div>
     </div>
     <div class="tabla-desplazable" role="region" aria-label="Datos del empleado" tabindex="0">

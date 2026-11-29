@@ -9,8 +9,10 @@ from django.db import DatabaseError, transaction
 from django.db.models import Count, F, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from apps.bodega.views import contexto_operativo
 from apps.cuentas.decorators import facultad_requerida
 from apps.cuentas.roles import puede
 from apps.reportes.utils.export_excel import export_workbook
@@ -79,16 +81,31 @@ def _guardar_conteo(usuario, lineas, observacion):
     return conteo, detalles
 
 
+def _contexto_conteos(usuario, titulo, **datos):
+    contexto = contexto_operativo(usuario)
+    menu = contexto["modulos_operativos"]
+    contexto.update(
+        modulo_actual=menu.get("bodega") or menu.get("auditoria") or menu["inicio"],
+        titulo_panel=titulo,
+        contenido_enmarcado=True,
+        **datos,
+    )
+    return contexto
+
+
 @facultad_requerida("ver_conteos")
 @require_GET
 def vista_conteos(request):
     conteos = ConteoInventario.objects.select_related("usuario").annotate(
         discrepancias=Count("detalles", filter=~Q(detalles__stock_fisico=F("detalles__stock_sistema"))),
     ).order_by("-fecha_hora", "-pk")
-    return render(request, "bodega/conteos.html", {
-        "pagina": Paginator(conteos, 15).get_page(request.GET.get("pagina")),
-        "puede_registrar": puede(request.user, "registrar_conteo"),
-    })
+    contexto = _contexto_conteos(
+        request.user,
+        "Conteos físicos",
+        pagina=Paginator(conteos, 15).get_page(request.GET.get("pagina")),
+        puede_registrar=puede(request.user, "registrar_conteo"),
+    )
+    return render(request, "bodega/conteos.html", contexto)
 
 
 @facultad_requerida("registrar_conteo")
@@ -111,9 +128,15 @@ def nuevo_conteo(request):
         else:
             messages.success(request, "Conteo guardado correctamente.")
             return redirect("discrepancias_conteo", conteo_id=conteo.pk)
-    return render(request, "bodega/conteos.html", {
-        "formulario": formulario, "observacion_form": observacion_form,
-    })
+    contexto = _contexto_conteos(
+        request.user,
+        "Registrar conteo físico",
+        formulario=formulario,
+        observacion_form=observacion_form,
+        volver_url=reverse("conteos"),
+        volver_nombre="conteos",
+    )
+    return render(request, "bodega/conteos.html", contexto)
 
 
 @facultad_requerida("ver_conteos")
@@ -134,10 +157,15 @@ def vista_discrepancias(request, conteo_id, formato=None):
         if formato == "xlsx":
             return export_workbook(titulo, columnas, filas, None, datos, archivo)
         return export_pdf(titulo, request.user, columnas, filas, None, datos, archivo)
-    return render(request, "bodega/conteos.html", {
-        "conteo": conteo,
-        "detalles": detalles,
-    })
+    contexto = _contexto_conteos(
+        request.user,
+        f"Discrepancias del conteo #{conteo.pk}",
+        conteo=conteo,
+        detalles=detalles,
+        volver_url=reverse("conteos"),
+        volver_nombre="conteos",
+    )
+    return render(request, "bodega/conteos.html", contexto)
 
 
 def _linea_json(detalle):

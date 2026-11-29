@@ -53,6 +53,7 @@ class PerfilUsuario(models.Model):
         max_length=12,
         unique=True,
     )
+    foto_perfil = models.ImageField(upload_to="perfiles/", null=True, blank=True)
 
     # Columna del esquema de Neon. Los permisos se consultan en los grupos de Django.
     rol = models.CharField(
@@ -135,6 +136,7 @@ class Articulo(models.Model):
         verbose_name="Ubicación en bodega",
     )
 
+    numero_bodega = models.CharField(max_length=50, blank=True, default="")
     sector_bodega = models.CharField(
         max_length=50,
         blank=True,
@@ -207,6 +209,12 @@ class Articulo(models.Model):
         db_table = "bodega_articulo"
         verbose_name = "Insumo"
         verbose_name_plural = "Insumos"
+        constraints = [
+            models.CheckConstraint(
+                name="articulo_comprometido_no_supera_stock",
+                **{PARAMETRO_CONDICION: Q(stock_comprometido__lte=F("stock_fisico"))},
+            ),
+        ]
 
     @property
     def es_stock_critico(self):
@@ -215,6 +223,10 @@ class Articulo(models.Model):
     def hay_stock(self, cantidad=1):
         return self.stock_fisico >= cantidad
 
+    @property
+    def stock_disponible(self):
+        return max(0, self.stock_fisico - self.stock_comprometido)
+
     def verificar_nivel_critico(self):
         return self.es_stock_critico
 
@@ -222,12 +234,27 @@ class Articulo(models.Model):
         nuevo_stock = self.stock_fisico + delta
         if nuevo_stock < 0:
             raise ValidationError("El stock físico no puede quedar negativo.")
+        if nuevo_stock < self.stock_comprometido:
+            raise ValidationError("El stock físico no puede quedar bajo el stock comprometido.")
         self.stock_fisico = nuevo_stock
 
-    def actualizar_precio(self, costo_unitario_neto, cantidad_ingresada=0, fecha=None):
+    def actualizar_precio(self, costo_unitario_neto, cantidad_ingresada=0, fecha=None, revalorizar=False):
         """Actualiza el costo promedio ponderado (PMP) y el último costo de compra."""
         costo = Decimal(costo_unitario_neto)
-        if cantidad_ingresada > 0:
+        if cantidad_ingresada > 0 and revalorizar:
+            if self.stock_fisico > 0:
+                cantidad_revalorizada = min(cantidad_ingresada, self.stock_fisico)
+                stock_no_revalorizado = self.stock_fisico - cantidad_revalorizada
+                valor_actualizado = (
+                    Decimal(stock_no_revalorizado) * Decimal(self.costo_promedio or 0)
+                    + Decimal(cantidad_revalorizada) * costo
+                )
+                if valor_actualizado < 0:
+                    raise ValidationError("La revalorización no puede dejar un costo promedio negativo.")
+                self.costo_promedio = (valor_actualizado / Decimal(self.stock_fisico)).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP,
+                )
+        elif cantidad_ingresada > 0:
             stock_previo = max(0, self.stock_fisico - cantidad_ingresada)
             base_anterior = Decimal(stock_previo) * Decimal(self.costo_promedio or 0)
             nuevo_total = base_anterior + Decimal(cantidad_ingresada) * costo
@@ -341,18 +368,11 @@ class MovimientoCardex(RegistroInalterable):
         AJUSTE = "AJUSTE", "Ajuste"
         REVERSA = "REVERSA", "Reversa"
         USO_INTERNO = "USO_INTERNO", "Uso interno"
-<<<<<<< HEAD
         CAMBIO = "CAMBIO", "Cambio de artículo"
 
     nombre_registro = "El movimiento del Cardex"
 
     tipo = models.CharField(max_length=15, choices=Tipo.choices)
-=======
-
-    nombre_registro = "El movimiento del Cardex"
-
-    tipo = models.CharField(max_length=11, choices=Tipo.choices)
->>>>>>> 7cb0d2c7ab6b5031e4fb113264973b5e8bd33ca9
     cantidad = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     articulo = models.ForeignKey(Articulo, on_delete=models.PROTECT)
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
@@ -376,14 +396,10 @@ class MovimientoCardex(RegistroInalterable):
             models.CheckConstraint(
                 name="cardex_tipo_valido",
                 **{PARAMETRO_CONDICION: models.Q(
-<<<<<<< HEAD
                     tipo__in=[
                         "INGRESO", "DESPACHO", "MERMA", "DEVOLUCION",
                         "AJUSTE", "REVERSA", "USO_INTERNO", "CAMBIO",
                     ]
-=======
-                    tipo__in=["INGRESO", "DESPACHO", "MERMA", "DEVOLUCION", "AJUSTE", "REVERSA", "USO_INTERNO"]
->>>>>>> 7cb0d2c7ab6b5031e4fb113264973b5e8bd33ca9
                 )},
             ),
             models.CheckConstraint(

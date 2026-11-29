@@ -23,7 +23,7 @@ class ReporteIngresosForm(RangoFechasForm):
     )
     articulo = forms.CharField(required=False, max_length=200)
     tipo_documento = forms.ChoiceField(
-        choices=(("", "Todos"), ("FACTURA", "Factura"), ("GUIA_DESPACHO", "Guía"),
+        choices=(("", "Todos"), ("FACTURA", "Factura"), ("BOLETA", "Boleta"), ("GUIA_DESPACHO", "Guía"),
                  ("NOTA_CREDITO", "Nota de Crédito"), ("AJUSTE", "Ajuste")),
         required=False,
     )

@@ -17,7 +17,7 @@
     .despacho-ayuda { margin: 4px 0 0; color: var(--secundario); font-size: 14px; }
     .despacho-resultados { margin: 4px 0 0; padding: 0; list-style: none; }
     .despacho-resultados button { width: 100%; margin-top: 4px; background: #eff6ff; color: #1e40af; text-align: left; }
-    .despacho-resultados button:hover { background: #dbeafe; }
+    .despacho-resultados button:hover, .despacho-resultados button:focus-visible { background: #dbeafe; color: #1e40af; }
     .despacho-registros { display: grid; gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }
     .despacho-registro { padding: 14px; border: 1px solid var(--borde); border-radius: 12px; background: #f8fafc; overflow-wrap: anywhere; }
     .despacho-registro p { margin: 5px 0; }
@@ -51,11 +51,9 @@
 
 {% block content %}
   <div class="despacho-cabecera">
-    {% if comprobante %}
-      <a class="boton boton-secundario" href="{% url 'despachos' %}">Volver a despachos</a>
-    {% else %}
+    {% if not comprobante %}
       {% if perm.consultar_despachos %}
-        <a class="boton boton-secundario" href="{% url 'finanzas' %}">Volver a finanzas</a>
+        <a class="boton boton-secundario" href="{% url 'inicio' %}">Volver al inicio</a>
       {% else %}
         <a class="boton boton-secundario" href="{% url 'bodega_web' %}">Volver a bodega</a>
       {% endif %}

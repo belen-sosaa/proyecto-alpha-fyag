@@ -26,7 +26,6 @@
       <h1>Conteos físicos</h1>
       <div class="conteos-acciones">
         {% if puede_registrar %}<a class="boton" href="{% url 'nuevo_conteo' %}">Registrar conteo</a>{% endif %}
-        <a class="boton boton-secundario" href="{% url 'bodega_web' %}">Volver al panel</a>
       </div>
       {% if pagina.object_list %}
         <div class="conteo-tabla">

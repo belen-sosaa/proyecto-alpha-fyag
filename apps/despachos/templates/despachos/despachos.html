@@ -14,7 +14,7 @@
       <select id="input-articulo" name="articulo" required>
         <option value="">Selecciona un artículo</option>
         {% for articulo in articulos %}
-          <option value="{{ articulo.pk }}">{{ articulo.sku }} · {{ articulo.descripcion }} ({{ articulo.stock_fisico }} disponibles)</option>
+          <option value="{{ articulo.pk }}">{{ articulo.sku }} · {{ articulo.descripcion }} ({{ articulo.stock_disponible }} disponibles)</option>
         {% endfor %}
       </select>
       <p id="articulo-escaneado" class="despacho-ayuda" role="status"></p>

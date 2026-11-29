@@ -11,6 +11,12 @@
       .estado-stock { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #dcfce7; color: #166534; font-size: .8rem; font-weight: 700; white-space: nowrap; }
       .estado-stock-bajo { background: #fef3c7; color: #92400e; }
       .estado-stock-critico { background: #fee2e2; color: #991b1b; }
+      .catalogo-busqueda { position: relative; flex: 1 1 18rem; min-width: min(100%, 16rem); }
+      .catalogo-busqueda input { width: 100%; }
+      .catalogo-sugerencias { position: absolute; z-index: 20; inset: calc(100% + 4px) 0 auto; max-height: 22rem; overflow-y: auto; padding: 4px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-surface-elevated); box-shadow: var(--shadow-card); }
+      .catalogo-sugerencia { display: block; padding: 9px 11px; border-radius: 7px; color: var(--text-primary); text-decoration: none; }
+      .catalogo-sugerencia:hover, .catalogo-sugerencia:focus-visible, .catalogo-sugerencia[aria-selected="true"] { outline: none; background: var(--table-stripe); color: var(--text-primary); }
+      .catalogo-sugerencia small { display: block; color: var(--text-secondary); }
       @media print {
         .menu-operativo, .fondo-menu, [data-abrir-menu], .mensaje, .inventario-herramientas, .inventario-filtros, .inventario-acciones { display: none; }
         body { background: white; }
@@ -74,20 +80,31 @@
       {% endif %}
       {% if mostrar_cardex %}<a class="boton boton-secundario" href="{% url 'cardex' %}">Ver movimientos del Cardex</a>{% endif %}
       {% if perm.ver_conteos %}<a class="boton boton-secundario" href="{% url 'conteos' %}">Conteos y discrepancias</a>{% endif %}
+      {% if modulos_operativos.bodega %}
+        <a class="boton boton-secundario" href="{% url 'bodega_web' %}">Volver a Bodega</a>
+      {% endif %}
       {% if articulos %}
         <button type="button" class="boton boton-secundario" onclick="window.print()">Imprimir o guardar como PDF</button>
       {% endif %}
     </div>
 
-    <form method="get" class="inventario-filtros">
-      <label for="q">Buscar</label>
-      <input
-        id="q"
-        type="search"
-        name="q"
-        value="{{ q }}"
-        placeholder="SKU, descripción o código de barras"
-      >
+    <form method="get" class="inventario-filtros" data-autocompletar-url="{% url 'catalogo_autocompletar' %}">
+      <div class="catalogo-busqueda">
+        <label for="q">Buscar</label>
+        <input
+          id="q"
+          type="search"
+          name="q"
+          value="{{ q }}"
+          placeholder="SKU, descripción o código de barras"
+          autocomplete="off"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded="false"
+          aria-controls="catalogo-sugerencias"
+        >
+        <div id="catalogo-sugerencias" class="catalogo-sugerencias" role="listbox" hidden></div>
+      </div>
 
       <label for="categoria">Categoría</label>
       <select id="categoria" name="categoria">
@@ -113,4 +130,11 @@
 
   {% endif %}
   </section>
+{% endblock %}
+
+{% block extra_js %}
+  {% if not form and not articulo %}
+    {% load static %}
+    <script src="{% static 'js/catalogo_autocompletar.js' %}" defer></script>
+  {% endif %}
 {% endblock %}

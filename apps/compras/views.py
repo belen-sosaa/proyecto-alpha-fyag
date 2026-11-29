@@ -1,7 +1,7 @@
 import json
 import logging
 from collections import Counter
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from functools import wraps
 
 from django import forms
@@ -14,6 +14,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from apps.bodega.models import Articulo, BitacoraAuditoria, MovimientoCardex
 from apps.bodega.respaldo import documento_cardex, guardar_respaldo_cardex
+from apps.bodega.views import contexto_operativo
 from apps.cuentas.decorators import facultad_requerida
 from apps.cuentas.roles import puede
 from .models import DetalleFactura, EntidadComercial, FacturaCompra
@@ -22,7 +23,6 @@ from .models import DetalleFactura, EntidadComercial, FacturaCompra
 logger = logging.getLogger(__name__)
 MAX_STOCK = 2_147_483_647
 MAX_IMPORTE = Decimal("9999999999.99")
-CENTAVO = Decimal("0.01")
 TASA_IVA = Decimal("0.19")
 MAX_LINEAS = 50
 TIPO = FacturaCompra.TipoDocumento
@@ -35,7 +35,14 @@ class EncabezadoFacturaForm(forms.Form):
     folio = forms.CharField(max_length=50)
     fecha_emision = forms.DateField(input_formats=["%Y-%m-%d"])
     documento_origen_id = forms.IntegerField(required=False, min_value=1, max_value=2**63 - 1)
-    descuentos_generales = forms.DecimalField(required=False, min_value=0, max_digits=12, decimal_places=2)
+    descuentos_generales = forms.DecimalField(
+        label="Descuento general / pronto pago",
+        help_text="Monto total descontado del neto de este documento.",
+        required=False,
+        min_value=0,
+        max_digits=12,
+        decimal_places=2,
+    )
 
     def clean_tipo_documento(self):
         # Los formularios antiguos solo registraban facturas y no enviaban este campo.
@@ -75,12 +82,25 @@ class DocumentoInvalido(Exception):
 
 
 def _sumar_lineas(lineas):
-    # Un artículo puede aparecer más de una vez. Para comparar documentos sumamos por artículo.
+    # El tercer valor es el neto exacto de la línea, ya incluye el prorrateo de cabecera.
     cantidades, netos = Counter(), Counter()
-    for articulo_id, cantidad, costo in lineas:
+    for articulo_id, cantidad, neto_linea in lineas:
         cantidades[articulo_id] += cantidad
-        netos[articulo_id] += cantidad * costo
+        netos[articulo_id] += neto_linea
     return cantidades, netos
+
+
+def _neto_detalle(detalle):
+    if detalle.neto_linea_final is not None:
+        return detalle.neto_linea_final
+    return Decimal(detalle.cantidad) * detalle.costo_unitario_neto_final
+
+
+def _sumar_detalles(detalles):
+    return _sumar_lineas(
+        (detalle.articulo_id, detalle.cantidad, _neto_detalle(detalle))
+        for detalle in detalles
+    )
 
 
 def _validar_referencia(tipo, proveedor_id, origen, lineas, iva):
@@ -88,6 +108,10 @@ def _validar_referencia(tipo, proveedor_id, origen, lineas, iva):
     if tipo == TIPO.GUIA:
         if origen:
             raise DocumentoInvalido("Una guía de despacho no admite un documento de origen.")
+        return
+    if tipo == TIPO.BOLETA:
+        if origen:
+            raise DocumentoInvalido("La boleta se registra como documento de compra independiente.")
         return
     if tipo == TIPO.FACTURA and not origen:
         return
@@ -100,19 +124,20 @@ def _validar_referencia(tipo, proveedor_id, origen, lineas, iva):
     if origen.proveedor_id != proveedor_id:
         raise DocumentoInvalido("El documento de origen debe pertenecer al mismo proveedor.")
 
-    campos = ("articulo_id", "cantidad", "costo_unitario_neto_final")
-    cantidades_origen, netos_origen = _sumar_lineas(origen.detalles.values_list(*campos))
+    cantidades_origen, netos_origen = _sumar_detalles(origen.detalles.all())
     cantidades, netos = _sumar_lineas(lineas)
     if tipo == TIPO.FACTURA:
         if cantidades != cantidades_origen:
             raise DocumentoInvalido("La factura debe coincidir con los artículos y cantidades de la guía.")
         return
+    if tipo != TIPO.NOTA_CREDITO:
+        raise DocumentoInvalido("El tipo de documento no admite este origen.")
 
     notas_confirmadas = origen.documentos_asociados.filter(
         tipo_documento=TIPO.NOTA_CREDITO, estado_ingreso=ESTADO.CONFIRMADO,
     )
-    acreditadas, netos_acreditados = _sumar_lineas(
-        DetalleFactura.objects.filter(factura__in=notas_confirmadas).values_list(*campos)
+    acreditadas, netos_acreditados = _sumar_detalles(
+        DetalleFactura.objects.filter(factura__in=notas_confirmadas)
     )
     # Las notas ya aplicadas consumen parte del saldo de la factura. Las pendientes se revisan al confirmar.
     for articulo_id, cantidad in cantidades.items():
@@ -164,7 +189,10 @@ def ultimas_compras(articulo_id):
     detalles = DetalleFactura.objects.filter(articulo_id=articulo_id)
     # Si una factura repite el artículo, su última línea representa esa compra.
     ultimo_detalle = detalles.filter(factura_id=OuterRef("factura_id")).order_by("-pk").values("pk")[:1]
-    return detalles.filter(pk=Subquery(ultimo_detalle), factura__tipo_documento__iexact="FACTURA").annotate(
+    return detalles.filter(
+        pk=Subquery(ultimo_detalle),
+        factura__tipo_documento__in=(TIPO.FACTURA, TIPO.BOLETA),
+    ).annotate(
         folio=F("factura__folio"), proveedor_id=F("factura__proveedor_id"),
         fecha_emision=F("factura__fecha_emision"),
     ).order_by("-fecha_emision", "-factura_id", "-pk")[:3]
@@ -185,7 +213,15 @@ def consultar_ultimos_precios(request, articulo_id):
 @facultad_requerida("ver_costos")
 def vista_ultimos_precios(request):
     formulario = ConsultaPreciosForm(request.GET if "articulo" in request.GET else None)
-    contexto = {"formulario": formulario}
+    contexto = contexto_operativo(request.user)
+    contexto.update(
+        modulo_actual=contexto["modulos_operativos"]["finanzas"],
+        titulo_panel="Últimos precios de compra",
+        contenido_enmarcado=True,
+        volver_url=contexto["modulos_operativos"]["compras"]["url"],
+        volver_nombre="compras",
+        formulario=formulario,
+    )
     if formulario.is_bound and formulario.is_valid():
         articulo = formulario.cleaned_data["articulo"]
         contexto["articulo_seleccionado"] = articulo
@@ -220,7 +256,6 @@ def _registrar_factura_datos(usuario, datos):
     datos_factura = encabezado.cleaned_data
     tipo = datos_factura["tipo_documento"]
     lineas = []
-    subtotal = Decimal("0.00")
     precios_lista = {}
     for indice, detalle in enumerate(detalles):
         formulario = DetalleFacturaForm(detalle)
@@ -241,20 +276,14 @@ def _registrar_factura_datos(usuario, datos):
             anterior = precios_lista.setdefault(linea["articulo_id"], precio_lista)
             if anterior != precio_lista:
                 return error_json("DATOS_INVALIDOS", "Usa un solo precio de lista por artículo en el documento.")
-        # Cada descuento se aplica sobre el precio que dejó el descuento anterior.
-        for campo in ("descuento_1", "descuento_2", "descuento_3"):
-            descuento = linea[campo] or Decimal("0.00")
-            linea[campo] = descuento
-            costo *= 1 - descuento / 100
-        linea["costo_unitario_neto_final"] = costo.quantize(CENTAVO, rounding=ROUND_HALF_UP)
-        subtotal += linea["cantidad"] * linea["costo_unitario_neto_final"]
         lineas.append(linea)
 
-    descuentos_generales = datos_factura["descuentos_generales"]
-    subtotal = max(Decimal("0.00"), subtotal - descuentos_generales)
-    # En este flujo, la guía respalda la recepción. El IVA se calcula en la factura o la nota de crédito.
-    iva = Decimal("0.00") if tipo == TIPO.GUIA else (subtotal * TASA_IVA).quantize(CENTAVO, rounding=ROUND_HALF_UP)
-    total = subtotal + iva
+    try:
+        lineas, subtotal, iva, total = FacturaCompra.calcular_totales_detalles(
+            lineas, tipo, datos_factura["descuentos_generales"],
+        )
+    except ValueError as error:
+        return error_json("DATOS_INVALIDOS", str(error))
     if total > MAX_IMPORTE:
         return error_json("DATOS_INVALIDOS", "El total supera el importe admitido para el documento.")
 
@@ -271,7 +300,7 @@ def _registrar_factura_datos(usuario, datos):
             if origen_id and origen is None:
                 raise DocumentoInvalido("El documento de origen no existe.")
             lineas_referencia = (
-                (linea["articulo_id"], linea["cantidad"], linea["costo_unitario_neto_final"]) for linea in lineas
+                (linea["articulo_id"], linea["cantidad"], linea["neto_linea_final"]) for linea in lineas
             )
             _validar_referencia(tipo, datos_factura["proveedor_id"], origen, lineas_referencia, iva)
             factura = FacturaCompra.objects.create(
@@ -337,7 +366,8 @@ def _confirmar_ingreso_datos(usuario, datos):
             if tipo not in TIPO.values:
                 raise DocumentoInvalido("El tipo de documento no admite confirmación.")
             lineas_referencia = (
-                (detalle.articulo_id, detalle.cantidad, detalle.costo_unitario_neto_final) for detalle in detalles
+                (detalle.articulo_id, detalle.cantidad, _neto_detalle(detalle))
+                for detalle in detalles
             )
             _validar_referencia(tipo, factura.proveedor_id, origen, lineas_referencia, factura.iva)
             es_credito = tipo == TIPO.NOTA_CREDITO
@@ -348,6 +378,16 @@ def _confirmar_ingreso_datos(usuario, datos):
             articulos = {articulo.pk: articulo for articulo in Articulo.objects.select_for_update().filter(
                 pk__in={detalle.articulo_id for detalle in detalles},
             ).order_by("pk")}
+            revalorizaciones = {}
+            if tipo == TIPO.FACTURA and origen:
+                for detalle in detalles:
+                    cantidad, neto = revalorizaciones.get(
+                        detalle.articulo_id, (0, Decimal("0.00")),
+                    )
+                    revalorizaciones[detalle.articulo_id] = (
+                        cantidad + detalle.cantidad,
+                        neto + _neto_detalle(detalle),
+                    )
             movimientos = []
             documentos = []
             for detalle in detalles:
@@ -363,25 +403,33 @@ def _confirmar_ingreso_datos(usuario, datos):
                         valor_nuevo={"precio_lista": str(detalle.precio_lista), "factura_id": factura.pk},
                         detalle=f"Precio de lista actualizado con el documento {factura.folio}.",
                     )
-                if not mueve_stock:
-                    continue
                 stock_anterior = articulo.stock_fisico
-                articulo.stock_fisico += -detalle.cantidad if es_credito else detalle.cantidad
-                if not 0 <= articulo.stock_fisico <= MAX_STOCK:
-                    mensaje = (
-                        "No hay stock suficiente para aplicar la nota de crédito."
-                        if es_credito else "El ingreso supera el stock máximo admitido."
-                    )
-                    raise StockFueraDeRango(mensaje)
-                campos_articulo = ["stock_fisico"]
-                if not es_credito and tipo in (TIPO.FACTURA, TIPO.BOLETA) and detalle.costo_unitario_neto_final > 0:
+                campos_articulo = []
+                if mueve_stock:
+                    if es_credito and articulo.stock_disponible < detalle.cantidad:
+                        raise StockFueraDeRango(
+                            "No hay stock disponible suficiente para aplicar la nota de crédito.",
+                        )
+                    articulo.stock_fisico += -detalle.cantidad if es_credito else detalle.cantidad
+                    if not 0 <= articulo.stock_fisico <= MAX_STOCK:
+                        mensaje = (
+                            "No hay stock suficiente para aplicar la nota de crédito."
+                            if es_credito else "El ingreso supera el stock máximo admitido."
+                        )
+                        raise StockFueraDeRango(mensaje)
+                    campos_articulo.append("stock_fisico")
+                if not es_credito and tipo in (TIPO.FACTURA, TIPO.BOLETA) and mueve_stock:
+                    costo_unitario = _neto_detalle(detalle) / Decimal(detalle.cantidad)
                     articulo.actualizar_precio(
-                        detalle.costo_unitario_neto_final,
+                        costo_unitario,
                         cantidad_ingresada=detalle.cantidad,
                         fecha=factura.fecha_emision,
                     )
                     campos_articulo.extend(["costo_promedio", "ultimo_costo_compra", "fecha_actualizacion_precio"])
-                articulo.save(update_fields=campos_articulo)
+                if campos_articulo:
+                    articulo.save(update_fields=campos_articulo)
+                if not mueve_stock:
+                    continue
                 # La nota deja un movimiento nuevo que explica la rebaja. La factura original queda como respaldo.
                 justificacion = f"Nota de crédito sobre factura {origen.folio}." if es_credito else None
                 movimiento = MovimientoCardex.objects.create(
@@ -412,6 +460,17 @@ def _confirmar_ingreso_datos(usuario, datos):
                     factura_id=factura.pk, detalle_factura_id=detalle.pk, proveedor_id=factura.proveedor_id,
                     tipo_documento=tipo, documento_origen_id=factura.documento_origen_id,
                 ))
+            for articulo_id, (cantidad, neto) in revalorizaciones.items():
+                articulo = articulos[articulo_id]
+                articulo.actualizar_precio(
+                    neto / Decimal(cantidad),
+                    cantidad_ingresada=cantidad,
+                    fecha=factura.fecha_emision,
+                    revalorizar=True,
+                )
+                articulo.save(update_fields=[
+                    "costo_promedio", "ultimo_costo_compra", "fecha_actualizacion_precio",
+                ])
             if tipo != TIPO.FACTURA or origen:
                 BitacoraAuditoria.objects.create(
                     usuario=usuario, accion="COMPRA", entidad="FacturaCompra", id_registro=factura.pk,
@@ -458,9 +517,25 @@ class RegistrarCompraForm(EncabezadoFacturaForm):
     fecha_emision = forms.DateField(label="Fecha de emisión", widget=forms.DateInput(attrs={"type": "date"}))
 
 
+class ArticuloPrecioSelect(forms.Select):
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        articulo = getattr(value, "instance", None)
+        if articulo is not None and articulo.pk:
+            option["attrs"]["data-costo-promedio"] = str(articulo.costo_promedio or 0)
+            option["attrs"]["data-precio-lista"] = (
+                str(articulo.precio_lista) if articulo.precio_lista is not None else ""
+            )
+        return option
+
+
 class DetalleCompraForm(DetalleFacturaForm):
     articulo_id = forms.ModelChoiceField(
-        label="Artículo", queryset=Articulo.objects.only("sku", "descripcion").order_by("sku"),
+        label="Artículo",
+        queryset=Articulo.objects.only(
+            "sku", "descripcion", "costo_promedio", "precio_lista",
+        ).order_by("sku"),
+        widget=ArticuloPrecioSelect,
     )
     precio_lista = forms.DecimalField(
         label="Nuevo precio de lista", required=False, min_value=0, max_digits=12, decimal_places=2,
@@ -519,9 +594,16 @@ def vista_registrar_compra(request):
                     lineas[int(indice)].add_error(campo, mensaje)
                 else:
                     formulario.add_error(ruta, mensaje)
-    return render(request, "compras/registrar.html", {
-        "formulario": formulario, "lineas": lineas, "tasa_iva": TASA_IVA,
-    })
+    contexto = contexto_operativo(request.user)
+    contexto.update(
+        modulo_actual=contexto["modulos_operativos"]["compras"],
+        titulo_panel="Registrar documento de compra",
+        contenido_enmarcado=True,
+        formulario=formulario,
+        lineas=lineas,
+        tasa_iva=TASA_IVA,
+    )
+    return render(request, "compras/registrar.html", contexto)
 
 
 @facultad_requerida("confirmar_ingreso")

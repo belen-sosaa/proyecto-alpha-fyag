@@ -48,7 +48,7 @@ def filas_cardex(movimientos):
             movimiento.obra.nombre if movimiento.obra else "",
             movimiento.usuario.get_full_name() or movimiento.usuario.get_username(),
             str(movimiento.proveedor) if movimiento.proveedor else "",
-            movimiento.cantidad, movimiento.stock_resultante, movimiento.articulo.estado,
+            movimiento.cantidad, movimiento.stock_resultante, movimiento.articulo.stock_fisico,
             movimiento.documento_referencia, movimiento.justificacion or "",
         )
 
@@ -146,17 +146,18 @@ class ReportQueryService:
                 ).distinct()
 
             for factura in qs:
-                for detalle in factura.detalles.all():
-                    neto = (
-                        detalle.cantidad * detalle.costo_unitario_neto_final
-                    ).quantize(CENT, rounding=ROUND_HALF_UP)
-                    if factura.subtotal_neto:
-                        proporcion = (
-                            neto / factura.subtotal_neto
-                        )
-                        iva = (factura.iva * proporcion).quantize(CENT, rounding=ROUND_HALF_UP)
-                    else:
-                        iva = Decimal("0.00")
+                detalles = list(factura.detalles.all())
+                netos_linea = []
+                for detalle in detalles:
+                    neto = detalle.neto_linea_final
+                    if neto is None:
+                        neto = detalle.cantidad * detalle.costo_unitario_neto_final
+                    netos_linea.append(neto.quantize(CENT, rounding=ROUND_HALF_UP))
+                ivas_linea = (
+                    FacturaCompra._prorratear_importe(factura.iva, netos_linea)
+                    if factura.subtotal_neto else [Decimal("0.00") for _ in detalles]
+                )
+                for detalle, neto, iva in zip(detalles, netos_linea, ivas_linea):
                     signed_quantity = detalle.cantidad
                     if factura.tipo_documento == FacturaCompra.TipoDocumento.NOTA_CREDITO:
                         signed_quantity = -detalle.cantidad
@@ -356,7 +357,12 @@ class ReportQueryService:
             else:
                 estado_label = "normal"
                 estado_display = "Normal"
-            price = articulo.precio_lista or Decimal("0.00")
+            price = (
+                articulo.costo_promedio
+                or articulo.ultimo_costo_compra
+                or articulo.precio_lista
+                or Decimal("0.00")
+            )
             value = (Decimal(articulo.stock_fisico) * price).quantize(CENT)
             rows.append({
                 "sku": articulo.sku,

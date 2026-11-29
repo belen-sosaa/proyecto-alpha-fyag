@@ -78,6 +78,16 @@ class DespachoTransaccionalTests(TestCase):
         self.assertContains(pagina, "Obra de prueba")
         self.assertContains(pagina, "3 unidad")
 
+    def test_despacho_no_consume_stock_comprometido(self):
+        Articulo.objects.filter(pk=self.articulo.pk).update(stock_comprometido=4)
+        respuesta = self.despachar(7)
+        self.assertRedirects(respuesta, reverse("despachos"))
+        self.articulo.refresh_from_db()
+        self.assertEqual(self.articulo.stock_fisico, 10)
+        self.assertEqual(self.articulo.stock_disponible, 6)
+        self.assertFalse(Despacho.objects.exists())
+        self.assertFalse(MovimientoCardex.objects.exists())
+
     def test_historial_conserva_presupuesto_tecnico_y_precio_al_editar_sus_fichas(self):
         self.assertRedirects(self.despachar(3), reverse("despachos"))
         despacho = Despacho.objects.get()

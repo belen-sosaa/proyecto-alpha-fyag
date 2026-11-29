@@ -17,7 +17,7 @@
       <thead><tr>{% for columna in columnas %}<th scope="col">{{ columna }}</th>{% endfor %}</tr></thead>
       <tbody>
         {% for fila in filas %}
-          <tr{% if fila.8 == "Stock Crítico" %} class="fila-stock-critico"{% endif %}>
+          <tr>
             {% for valor in fila %}<td>{{ valor }}</td>{% endfor %}
           </tr>
         {% empty %}

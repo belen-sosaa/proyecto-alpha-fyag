@@ -38,7 +38,7 @@ from apps.compras.views import (
     vista_confirmar_compra,
     vista_registrar_compra,
 )
-from apps.cuentas.views import AccesoView
+from apps.cuentas.views import AccesoView, actualizar_perfil
 from apps.catalogo.views import (
     articulo_crear,
     articulo_detalle,
@@ -46,6 +46,7 @@ from apps.catalogo.views import (
     catalogo_editar,
     catalogo_eliminar,
     catalogo_listar,
+    catalogo_autocompletar,
 )
 from apps.despachos.views import (
     articulo_por_codigo,
@@ -64,6 +65,7 @@ urlpatterns = [
     path("administracion/recursos-humanos/", include("apps.empleados.urls")),
     path('', AccesoView.as_view(), name='login'),
     path('logout/', LogoutView.as_view(http_method_names=["post", "options"]), name='logout'),
+    path('perfil/actualizar/', actualizar_perfil, name='perfil_actualizar'),
     path('inicio/', vista_bodega, {'modulo': 'inicio'}, name='inicio'),
     path('operaciones/', RedirectView.as_view(pattern_name='inicio', query_string=True)),
     path('bodega/', vista_bodega, name='bodega_web'),
@@ -89,6 +91,7 @@ urlpatterns = [
     path('articulos/nuevo/', articulo_crear, name="articulo_crear"),
     path('articulos/por-codigo/', articulo_por_codigo, name='articulo_por_codigo'),
     path('catalogo/', catalogo_listar, name='catalogo_listar'),
+    path('catalogo/api/autocompletar/', catalogo_autocompletar, name='catalogo_autocompletar'),
     path('catalogo/nuevo/', catalogo_crear, name='catalogo_crear'),
     path('catalogo/<int:pk>/detalle/', articulo_detalle, name='articulo_detalle'),
     path('bodega/mermas/nueva/', RedirectView.as_view(pattern_name='merma_crear')),

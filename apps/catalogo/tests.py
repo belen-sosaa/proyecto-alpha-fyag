@@ -1,4 +1,5 @@
-﻿from unittest.mock import patch
+import re
+from unittest.mock import patch
 
 from django.contrib.auth.models import Group, Permission, User
 from django.test import TestCase
@@ -134,10 +135,14 @@ class CatalogoInsumosCRUDTests(TestCase):
         # 3. Verificar: Lectura permitida (200) y escritura denegada (403)
         self.assertEqual(resp_listar.status_code, 200)
         self.assertContains(resp_listar, 'id="menu-operativo"')
-        enlace_activo = rf'<a href="{reverse("catalogo_listar")}"[^>]* aria-current="page">'
-        self.assertRegex(resp_listar.content.decode(), enlace_activo)
+        self.assertContains(resp_listar, f'href="{reverse("bodega_web")}">Volver a Bodega</a>')
         detalle = self.client.get(reverse("articulo_detalle", args=[self.insumo_sin_movimientos.pk]))
-        self.assertRegex(detalle.content.decode(), enlace_activo)
+        menu_pattern = re.compile(r'<nav class="modulos-operativos".*?</nav>', re.DOTALL)
+        for respuesta in (resp_listar, detalle):
+            menu = menu_pattern.search(respuesta.content.decode())
+            self.assertIsNotNone(menu)
+            self.assertNotIn(f'href="{reverse("catalogo_listar")}"', menu.group(0))
+            self.assertIn(f'href="{reverse("bodega_web")}"', menu.group(0))
         self.assertEqual(resp_crear.status_code, 403)
         self.assertEqual(resp_eliminar.status_code, 403)
 
@@ -243,6 +248,47 @@ class CatalogoInsumosCRUDTests(TestCase):
         # Verificar que solo retorne el insumo ubicado en ese estante
         self.assertContains(resp, "ELE-002")
         self.assertNotContains(resp, "REF-001")
+
+    def test_autocompletar_busca_upc_ean_limita_resultados_y_no_expone_costos(self):
+        self.client.force_login(self.admin_bodega)
+        articulo_ean = Articulo.objects.create(
+            sku="EAN-001",
+            codigo_barras="0780000000001",
+            descripcion="Código EAN equivalente",
+            categoria=self.cat_refrigeracion,
+            stock_fisico=8,
+            stock_comprometido=3,
+            costo_promedio=999,
+            precio_lista=1500,
+        )
+        endpoint = reverse("catalogo_autocompletar")
+        respuesta = self.client.get(endpoint, {"q": "780000000001"})
+        self.assertEqual(respuesta.status_code, 200)
+        resultados = respuesta.json()["results"]
+        ids = {resultado["id"] for resultado in resultados}
+        self.assertIn(self.insumo_sin_movimientos.pk, ids)
+        self.assertIn(articulo_ean.pk, ids)
+        fila_ean = next(resultado for resultado in resultados if resultado["id"] == articulo_ean.pk)
+        self.assertEqual(fila_ean["stock_disponible"], 5)
+        self.assertNotIn("costo_promedio", fila_ean)
+        self.assertNotIn("precio_lista", fila_ean)
+
+        for indice in range(11):
+            Articulo.objects.create(
+                sku=f"LIM-{indice:02d}", descripcion=f"LIMITE resultado {indice}",
+                categoria=self.cat_refrigeracion,
+            )
+        limitada = self.client.get(endpoint, {"q": "LIMITE"})
+        self.assertEqual(len(limitada.json()["results"]), 10)
+
+        self.client.force_login(self.supervisor)
+        self.assertEqual(self.client.get(endpoint, {"q": "Filtro"}).status_code, 403)
+
+    def test_autocompletar_requiere_sesion(self):
+        self.assertEqual(
+            self.client.get(reverse("catalogo_autocompletar"), {"q": "Filtro"}).status_code,
+            302,
+        )
 
     def test_filtro_por_categoria(self):
         # Verifica que el selector de categoría filtre únicamente los insumos
@@ -415,6 +461,35 @@ class AltaArticuloTests(TestCase):
         self.assertEqual(auditoria.usuario, self.usuario)
         self.assertEqual(auditoria.id_registro, articulo.pk)
         self.assertEqual(auditoria.valor_nuevo["stock_fisico"], 10)
+
+    def test_edicion_persiste_numero_bodega_comprometido_y_disponible(self):
+        articulo = Articulo.objects.create(
+            sku="UBI-01",
+            descripcion="Material asignado",
+            categoria=Categoria.objects.create(nombre="Almacenaje"),
+            stock_fisico=20,
+        )
+        respuesta = self.client.post(reverse("catalogo_editar", args=[articulo.pk]), {
+            "sku": articulo.sku,
+            "codigo_barras": "",
+            "descripcion": articulo.descripcion,
+            "categoria": articulo.categoria_id,
+            "unidad_medida": "unidad",
+            "ubicacion_fisica": "Pasillo A",
+            "numero_bodega": "B-12",
+            "sector_bodega": "Norte",
+            "stock_comprometido": "5",
+            "stock_minimo": "4",
+            "stock_critico": "2",
+        })
+        self.assertRedirects(respuesta, reverse("catalogo_listar"))
+        articulo.refresh_from_db()
+        self.assertEqual(articulo.numero_bodega, "B-12")
+        self.assertEqual(articulo.stock_comprometido, 5)
+        self.assertEqual(articulo.stock_disponible, 15)
+        detalle = self.client.get(reverse("articulo_detalle", args=[articulo.pk]))
+        self.assertContains(detalle, "B-12")
+        self.assertContains(detalle, "15 unidad")
 
     def test_altas_muestran_el_lector_y_guardan_el_codigo_para_despacho(self):
         # Las dos pantallas de alta deben guardar el mismo campo que consulta Despacho.
