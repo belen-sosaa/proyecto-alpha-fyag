@@ -370,11 +370,39 @@ body {
   -webkit-backdrop-filter: var(--surface-backdrop);
 }
 
+:root[data-theme="dark"] .contenido-operativo .registros > .registro,
+:root[data-theme="dark"] .contenido-operativo .despacho-registros > .despacho-registro {
+  border-color: var(--border-subtle);
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+}
+
 :root[data-theme="dark"] .contenido-operativo :is(.resumen, .distribucion-stock-datos, .tarjeta-reporte-icono, .bg-slate-50, .bg-slate-100),
 :root[data-theme="dark"] .contenido :is(.resumen, .distribucion-stock-datos, .tarjeta-reporte-icono, .bg-slate-50, .bg-slate-100) {
   border-color: var(--border-subtle);
   background: var(--bg-surface-elevated);
   color: var(--text-primary);
+}
+
+:root[data-theme="dark"] .contenido-operativo .tarjeta-reporte-icono {
+  color: #93c5fd;
+}
+
+:root[data-theme="dark"] .contenido-operativo .tarjeta-reporte-accion {
+  color: #7dd3fc;
+}
+
+html[data-theme="dark"] .firma-despacho {
+  border-color: var(--border-subtle);
+  background: var(--bg-surface-elevated);
+}
+
+html[data-theme="dark"] .firma-despacho img {
+  filter: brightness(0) invert(1);
+}
+
+html[data-theme="dark"] .firma-despacho polyline {
+  stroke: #f8fafc;
 }
 
 :root[data-theme="dark"] .contenido-operativo :is(.tarjeta, .panel, .card, .despacho-panel, .comprobante-despacho, #form-recepcion, .precio, .tarjeta-inicio, .tarjeta-reporte, .bg-white):is(:hover, :focus-within),
@@ -693,23 +721,85 @@ body {
 }
 
 @media print {
-  .contenido, .contenido-operativo { background: white; box-shadow: none; }
-  .inventario-tabla table { min-width: 0; }
-
-  :root[data-theme="dark"] body {
-    background: white;
+  @page {
+    margin: 12mm;
+    background: #ffffff;
   }
 
-  :root[data-theme="dark"] .contenido,
-  :root[data-theme="dark"] .contenido-operativo--enmarcado,
-  :root[data-theme="dark"] .contenido-operativo :is(.tarjeta, .panel, .card, .despacho-panel, .comprobante-despacho, #form-recepcion, .resumen, .precio, .tarjeta-inicio, .tarjeta-reporte, .bg-white),
-  :root[data-theme="dark"] .ficha-operativa {
-    border-color: #d1d5db;
-    background: white;
-    color: #172337;
-    box-shadow: none;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
+  :root {
+    color-scheme: light !important;
+  }
+
+  html,
+  body {
+    min-height: 0 !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  body * {
+    background-color: #ffffff !important;
+    background-image: none !important;
+    border-color: #d1d5db !important;
+    box-shadow: none !important;
+    color: #111827 !important;
+    filter: none !important;
+    text-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .menu-operativo,
+  .sidebar,
+  .cabecera,
+  .cabecera-operativa,
+  .nebulosa-operativa,
+  .boton-guia,
+  .dialogo-perfil,
+  .firma-acciones,
+  .no-print,
+  .no-print *,
+  [data-abrir-menu],
+  [data-theme-toggle],
+  button,
+  a.boton,
+  a.accion {
+    display: none !important;
+  }
+
+  .contenido,
+  .contenido-operativo,
+  .contenido-operativo--enmarcado,
+  .ficha-operativa {
+    width: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+  }
+
+  .inventario-tabla table {
+    min-width: 0;
+  }
+
+  table {
+    border-collapse: collapse !important;
+  }
+
+  .firma-despacho {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  .firma-despacho img {
+    filter: none !important;
+  }
+
+  .firma-despacho polyline {
+    stroke: #14213d !important;
   }
 }
 

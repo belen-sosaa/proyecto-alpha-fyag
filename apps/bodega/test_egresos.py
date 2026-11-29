@@ -8,7 +8,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from apps.compras.models import EntidadComercial
-from apps.cuentas.roles import ADMIN_BODEGA, BODEGUERO
+from apps.empleados.roles import ADMIN_BODEGA, BODEGUERO
 from .models import Articulo, BitacoraAuditoria, Categoria, MovimientoCardex
 
 

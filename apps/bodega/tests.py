@@ -10,7 +10,8 @@ from django.test import RequestFactory, TestCase
 from django.urls import reverse
 
 from apps.compras.models import EntidadComercial, FacturaCompra
-from apps.cuentas.decorators import facultad_requerida, roles_validos
+from apps.empleados.decorators import facultad_requerida, roles_validos
+from apps.empleados.models import PerfilUsuario
 from apps.despachos.models import Despacho
 from .models import (
     Articulo,
@@ -20,9 +21,8 @@ from .models import (
     DetalleConteoInventario,
     MovimientoCardex,
     Obra,
-    PerfilUsuario,
 )
-from apps.cuentas.roles import (
+from apps.empleados.roles import (
     ADMIN_BODEGA,
     ADMIN_TI,
     AUDITOR,
@@ -428,7 +428,7 @@ class AccesoRUTTests(TestCase):
         url = reverse("login")
         inicio = datetime(2026, 11, 19, 15, tzinfo=timezone.utc)
         perfil = self.usuario.perfilusuario
-        with patch("apps.cuentas.forms.timezone.now", return_value=inicio) as reloj:
+        with patch("apps.empleados.forms.timezone.now", return_value=inicio) as reloj:
             for rut in ("11.111.111-1", "11111111-1", "111111111", "11.111.111-1", "11111111-1"):
                 self.client.post(url, {"rut": rut, "password": "clave-incorrecta"})
 

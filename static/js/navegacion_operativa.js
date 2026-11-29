@@ -168,6 +168,52 @@ if (photoInput && photoPreview && photoFallback) {
 const controlMenu = document.querySelector("[data-abrir-menu]");
 const menuOperativo = document.getElementById("menu-operativo");
 const cerrarMenu = menuOperativo && menuOperativo.querySelector(".cerrar-menu");
+if (menuOperativo) {
+  menuOperativo.addEventListener("mousemove", (evento) => {
+    const rect = menuOperativo.getBoundingClientRect();
+    menuOperativo.style.setProperty("--sidebar-flash-y", `${evento.clientY - rect.top}px`);
+  }, { passive: true });
+
+  let idlePerimeterTimer;
+  const resetIdlePerimeter = () => {
+    menuOperativo.classList.remove("is-idle-perimeter");
+    window.clearTimeout(idlePerimeterTimer);
+    idlePerimeterTimer = window.setTimeout(() => {
+      menuOperativo.classList.add("is-idle-perimeter");
+    }, 10000);
+  };
+  let interactionReleaseTimer;
+  const pauseSidebarEffects = () => {
+    menuOperativo.classList.add("is-interacting");
+    resetIdlePerimeter();
+    window.clearTimeout(interactionReleaseTimer);
+    interactionReleaseTimer = window.setTimeout(() => {
+      menuOperativo.classList.remove("is-interacting");
+    }, 400);
+  };
+  const releaseSidebarEffects = () => {
+    resetIdlePerimeter();
+    window.clearTimeout(interactionReleaseTimer);
+    interactionReleaseTimer = window.setTimeout(() => {
+      menuOperativo.classList.remove("is-interacting");
+    }, 250);
+  };
+  ["pointerdown", "keydown", "focusin"].forEach((eventName) => {
+    menuOperativo.addEventListener(eventName, pauseSidebarEffects, { passive: true });
+  });
+  ["pointerup", "pointercancel"].forEach((eventName) => {
+    menuOperativo.addEventListener(eventName, releaseSidebarEffects, { passive: true });
+  });
+  const activityListenerOptions = { passive: true };
+  ["mousemove", "click", "keydown"].forEach((eventName) => {
+    document.addEventListener(eventName, resetIdlePerimeter, activityListenerOptions);
+  });
+  document.addEventListener("scroll", resetIdlePerimeter, {
+    passive: true,
+    capture: true,
+  });
+  resetIdlePerimeter();
+}
 const fondoMenu = document.querySelector(".fondo-menu");
 const paginaOperativa = document.querySelector(".pagina-operativa");
 const panelInicio = document.querySelector(".panel-inicio");

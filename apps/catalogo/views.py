@@ -11,12 +11,12 @@ from django.views.decorators.http import require_GET
 from pymongo.errors import PyMongoError
 
 from apps.bodega.models import Articulo, BitacoraAuditoria, Categoria
-from apps.bodega.views import contexto_operativo
+from apps.empleados.contexto import contexto_operativo
 from apps.catalogo.consultas import filtrar_insumos
 from apps.catalogo.especificaciones import guardar_especificaciones, obtener_especificaciones
 from apps.catalogo.forms import ArticuloCatalogoForm, ArticuloForm
 from apps.compras.views import ultimas_compras
-from apps.cuentas.decorators import facultad_requerida
+from apps.empleados.decorators import facultad_requerida
 from apps.despachos.models import Despacho
 
 

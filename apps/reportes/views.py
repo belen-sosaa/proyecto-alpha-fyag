@@ -6,9 +6,9 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 
-from apps.bodega.views import contexto_operativo
-from apps.cuentas.decorators import facultad_requerida
-from apps.cuentas.roles import puede
+from apps.empleados.contexto import contexto_operativo
+from apps.empleados.decorators import facultad_requerida
+from apps.empleados.roles import puede
 
 from .forms import ReporteCardexForm, ReporteIngresosForm, ReporteEgresosForm, ReporteInventarioForm
 from .services import CARDEX_COLUMNAS, ReportQueryService, filas_cardex, movimientos_cardex

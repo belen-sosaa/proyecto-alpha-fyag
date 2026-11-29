@@ -3,6 +3,12 @@
   --ancho-menu: 15rem;
 }
 
+@property --sidebar-beam-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
 .pagina-operativa {
   min-width: 0;
 }
@@ -178,9 +184,92 @@ html[data-theme="dark"] .nebulosa-operativa {
   transition: transform 180ms ease, visibility 180ms;
 }
 
+.menu-operativo::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  width: 2px;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse 20px 112px at center var(--sidebar-flash-y, 50%),
+    rgba(56, 189, 248, 0.42) 0%,
+    rgba(59, 130, 246, 0.2) 42%,
+    rgba(59, 130, 246, 0) 78%
+  );
+  box-shadow: 2px 0 8px rgba(56, 189, 248, 0.14);
+  transition: opacity 0.28s ease;
+}
+
+.menu-operativo:is(:hover, :focus-within)::after {
+  opacity: 0.38;
+}
+
 html[data-theme="dark"] .menu-operativo {
   border-right: 1px solid rgb(255 255 255 / 7%);
   background: #070a12;
+}
+
+.menu-operativo::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 21;
+  border-radius: inherit;
+  padding: 2px;
+  pointer-events: none;
+  opacity: 0;
+  background: conic-gradient(
+    from var(--sidebar-beam-angle) at 50% 50%,
+    transparent 0deg 337deg,
+    rgba(2, 132, 199, 0.12) 341deg,
+    rgba(37, 99, 235, 0.42) 346deg,
+    rgba(29, 78, 216, 0.3) 350deg,
+    transparent 354deg 360deg
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  filter: blur(0.6px);
+  transition: opacity 0.35s ease;
+}
+
+@supports (mask-composite: exclude) or (-webkit-mask-composite: xor) {
+  .menu-operativo.is-idle-perimeter::before {
+    opacity: 0.32;
+    animation: sidebar-perimeter-sweep 14s linear infinite;
+  }
+}
+
+.menu-operativo.is-idle-perimeter::after {
+  opacity: 0 !important;
+}
+
+.menu-operativo.is-interacting::before {
+  animation-play-state: paused;
+  opacity: 0 !important;
+}
+
+.menu-operativo.is-interacting::after {
+  opacity: 0 !important;
+}
+
+@keyframes sidebar-perimeter-sweep {
+  to {
+    --sidebar-beam-angle: 360deg;
+  }
+}
+
+@supports (mask-composite: exclude) or (-webkit-mask-composite: xor) {
+  @media (prefers-reduced-motion: reduce) {
+    .menu-operativo.is-idle-perimeter::before {
+      animation: none;
+    }
+  }
 }
 
 .menu-fondo-animado {
@@ -1007,5 +1096,12 @@ html[data-motion="paused"] .sheet-lightning {
 
   .perfil-operativo {
     transition: none;
+  }
+}
+
+@media print {
+  .menu-operativo::before,
+  .menu-operativo::after {
+    display: none !important;
   }
 }

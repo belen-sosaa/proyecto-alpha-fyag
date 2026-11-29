@@ -14,7 +14,7 @@ from pypdf import PdfReader
 
 from apps.bodega.models import Articulo, BitacoraAuditoria, Categoria, MovimientoCardex, Obra
 from apps.compras.models import EntidadComercial
-from apps.cuentas.roles import ADMIN_BODEGA, BODEGUERO, FINANZAS, SUPERVISOR
+from apps.empleados.roles import ADMIN_BODEGA, BODEGUERO, FINANZAS, SUPERVISOR
 from .models import Despacho, RecepcionDespacho
 
 

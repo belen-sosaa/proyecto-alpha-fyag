@@ -13,9 +13,9 @@ from django.views.decorators.http import require_GET, require_POST
 
 from apps.bodega.models import Articulo, BitacoraAuditoria, MovimientoCardex, Obra
 from apps.bodega.respaldo import documento_cardex, guardar_respaldo_cardex
-from apps.bodega.views import contexto_operativo
-from apps.cuentas.decorators import facultad_requerida
-from apps.cuentas.roles import ADMIN_BODEGA
+from apps.empleados.contexto import contexto_operativo
+from apps.empleados.decorators import facultad_requerida
+from apps.empleados.roles import ADMIN_BODEGA
 from .comprobantes import generar_comprobante_firmado
 from .forms import RecepcionDespachoForm
 from .models import Despacho, RecepcionDespacho

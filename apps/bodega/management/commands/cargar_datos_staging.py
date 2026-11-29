@@ -16,11 +16,10 @@ from apps.bodega.models import (
     DetalleConteoInventario,
     MovimientoCardex,
     Obra,
-    PerfilUsuario,
-    normalizar_rut,
 )
 from apps.compras.models import DetalleFactura, EntidadComercial, FacturaCompra
-from apps.cuentas.roles import (
+from apps.empleados.models import PerfilUsuario, normalizar_rut
+from apps.empleados.roles import (
     ADMIN_BODEGA,
     AUDITOR,
     BODEGUERO,

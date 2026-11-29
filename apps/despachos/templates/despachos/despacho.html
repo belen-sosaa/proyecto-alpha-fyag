@@ -28,7 +28,7 @@
     .despacho-registro a, .despacho-paginacion { margin-top: 12px; }
     .despacho-paginacion, .firma-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .comprobante-despacho { max-width: 650px; margin: 0 auto 24px; }
-    .firma-despacho { display: block; width: 100%; height: auto; margin: 10px 0; border: 1px solid var(--borde); border-radius: 8px; background: white; }
+    .firma-despacho { display: block; width: 100%; height: auto; margin: 10px 0; border: 1px solid var(--borde); border-radius: 8px; background: var(--bg-input); }
     canvas.firma-despacho { touch-action: none; cursor: crosshair; }
     .firma-acciones button { min-height: 44px; }
     @media (min-width: 900px) {
@@ -159,7 +159,7 @@
 
 {% block extra_js %}
   {% if form_firma %}
-    <script src="{% static 'js/firma_despacho.js' %}" defer></script>
+    <script src="{% static 'js/firma_despacho.js' %}?v=20261129-3" defer></script>
   {% endif %}
   {% if perm.despachar and not comprobante %}
     <script src="{% static 'js/obra_auto.js' %}" defer></script>

@@ -39,7 +39,6 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     "apps.bodega.apps.BodegaConfig",
-    "apps.cuentas.apps.CuentasConfig",
     "apps.catalogo.apps.CatalogoConfig",
     "apps.despachos.apps.DespachosConfig",
     "apps.compras",
@@ -158,7 +157,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # AUTENTICACIÓN Y REDIRECCIONES
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "inicio"
-CSRF_FAILURE_VIEW = "apps.cuentas.views.fallo_csrf"
+CSRF_FAILURE_VIEW = "apps.empleados.views.fallo_csrf"
 LOGOUT_REDIRECT_URL = "login"
 
 # SESIONES: VENCIMIENTO TRAS 15 MINUTOS DE INACTIVIDAD

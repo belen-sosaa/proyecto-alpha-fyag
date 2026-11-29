@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from apps.bodega.models import Articulo, MovimientoCardex
 from apps.compras.models import DetalleFactura, FacturaCompra
-from apps.cuentas.roles import permisos_de
+from apps.empleados.roles import permisos_de
 
 
 CENT = Decimal("0.01")

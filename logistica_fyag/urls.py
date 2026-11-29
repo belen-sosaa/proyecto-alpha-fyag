@@ -14,7 +14,6 @@
 #     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 from django.contrib import admin
 from django.conf import settings
-from django.contrib.auth.views import LogoutView
 from django.conf.urls.static import static
 from django.urls import include, path
 from django.views.generic import RedirectView
@@ -25,6 +24,7 @@ from apps.bodega.conteos import (
     vista_conteos,
     vista_discrepancias,
 )
+<<<<<<< HEAD
 from apps.bodega.egresos import (
     registrar_ajuste,
     registrar_egreso,
@@ -34,6 +34,10 @@ from apps.bodega.egresos import (
     vista_uso_interno,
 )
 from apps.bodega.views import vista_bodega
+=======
+from apps.bodega.egresos import registrar_egreso, vista_egreso
+from apps.bodega.views import vista_auditoria, vista_cardex
+>>>>>>> 65fe62c (feat(ui): refinar modo oscuro, impresion, efectos de panel y guias)
 from apps.compras.entidades import gestionar_entidades
 from apps.compras.views import (
     confirmar_ingreso,
@@ -44,8 +48,16 @@ from apps.compras.views import (
     vista_ultimos_precios,
     vista_confirmar_compra,
     vista_registrar_compra,
+    vista_panel_compras,
+    vista_panel_finanzas,
 )
-from apps.cuentas.views import AccesoView, actualizar_perfil
+from apps.empleados.views import (
+    AccesoView,
+    CerrarSesionView,
+    actualizar_perfil,
+    vista_inicio,
+    vista_panel_operativo,
+)
 from apps.catalogo.views import (
     articulo_crear,
     articulo_detalle,
@@ -71,11 +83,11 @@ urlpatterns = [
     path("reportes/", include("apps.reportes.urls")),
     path("administracion/recursos-humanos/", include("apps.empleados.urls")),
     path('', AccesoView.as_view(), name='login'),
-    path('logout/', LogoutView.as_view(http_method_names=["post", "options"]), name='logout'),
+    path('logout/', CerrarSesionView.as_view(), name='logout'),
     path('perfil/actualizar/', actualizar_perfil, name='perfil_actualizar'),
-    path('inicio/', vista_bodega, {'modulo': 'inicio'}, name='inicio'),
+    path('inicio/', vista_inicio, name='inicio'),
     path('operaciones/', RedirectView.as_view(pattern_name='inicio', query_string=True)),
-    path('bodega/', vista_bodega, name='bodega_web'),
+    path('bodega/', vista_panel_operativo, name='bodega_web'),
     path('bodega/inventario/', RedirectView.as_view(pattern_name='catalogo_listar', query_string=True), name='inventario'),
     path('bodega/cardex/', RedirectView.as_view(pattern_name='reportes:cardex', query_string=True), name='cardex'),
     path('bodega/conteos/', vista_conteos, name='conteos'),
@@ -85,15 +97,20 @@ urlpatterns = [
     path('bodega/conteos/<int:conteo_id>/exportar/pdf/', vista_discrepancias, {"formato": "pdf"}, name='discrepancias_conteo_pdf'),
     path('bodega/mermas/', vista_egreso, {'tipo': 'MERMA'}, name='merma_crear'),
     path('bodega/devoluciones/', vista_egreso, {'tipo': 'DEVOLUCION'}, name='devolucion_crear'),
+<<<<<<< HEAD
     path('bodega/uso-interno/', vista_uso_interno, name='uso_interno_crear'),
     path('bodega/ajustes/', vista_ajuste, name='ajuste_crear'),
     path('auditoria/', vista_bodega, {'modulo': 'auditoria'}, name='auditoria'),
     path('compras/', vista_bodega, {'modulo': 'compras'}, name='compras'),
+=======
+    path('auditoria/', vista_auditoria, name='auditoria'),
+    path('compras/', vista_panel_compras, name='compras'),
+>>>>>>> 65fe62c (feat(ui): refinar modo oscuro, impresion, efectos de panel y guias)
     path('compras/nueva/', vista_registrar_compra, name='vista_registrar_compra'),
     path('compras/<int:factura_id>/confirmar/', vista_confirmar_compra, name='vista_confirmar_compra'),
     path('catalogo/<int:pk>/precios/excel/', exportar_precios_excel, name='articulo_exportar_precios_excel'),
     path('compras/precios/', vista_ultimos_precios, name='ultimos_precios'),
-    path('finanzas/', vista_bodega, {'modulo': 'finanzas'}, name='finanzas'),
+    path('finanzas/', vista_panel_finanzas, name='finanzas'),
     path('finanzas/entidades/', gestionar_entidades, name='entidades'),
     path('finanzas/entidades/nueva/', gestionar_entidades, {'nueva': True}, name='entidad_crear'),
     path('finanzas/entidades/<int:pk>/', gestionar_entidades, name='entidad_editar'),

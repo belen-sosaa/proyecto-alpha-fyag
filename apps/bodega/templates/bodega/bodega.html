@@ -66,7 +66,7 @@
 
 {% block content %}
   {% if modulo_actual.clave == "inicio" %}
-    {% include "cuentas/inicio.html" %}
+    {% include "empleados/inicio.html" %}
   {% elif modulo_actual.clave == "bodega" %}
     {% if perm.despachar or perm.registrar_merma or perm.registrar_devolucion %}
       <div class="operaciones-bodega">

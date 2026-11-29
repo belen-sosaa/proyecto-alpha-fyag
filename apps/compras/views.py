@@ -5,18 +5,20 @@ from decimal import Decimal
 from functools import wraps
 
 from django import forms
+from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.db import DatabaseError, IntegrityError, transaction
-from django.db.models import F, OuterRef, Q, Subquery, Sum
+from django.db.models import Count, F, OuterRef, Q, Subquery, Sum
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
 from apps.bodega.models import Articulo, BitacoraAuditoria, MovimientoCardex
 from apps.bodega.respaldo import documento_cardex, guardar_respaldo_cardex
-from apps.bodega.views import contexto_operativo
-from apps.cuentas.decorators import facultad_requerida
-from apps.cuentas.roles import puede
+from apps.empleados.contexto import contexto_operativo
+from apps.empleados.decorators import facultad_requerida
+from apps.empleados.roles import puede
 from .models import DetalleFactura, EntidadComercial, FacturaCompra
 
 
@@ -27,6 +29,56 @@ TASA_IVA = Decimal("0.19")
 MAX_LINEAS = 50
 TIPO = FacturaCompra.TipoDocumento
 ESTADO = FacturaCompra.EstadoIngreso
+
+
+@login_required
+def vista_panel_compras(request):
+    contexto = contexto_operativo(request.user)
+    modulo = contexto["modulos_operativos"].get("compras")
+    if modulo is None:
+        raise PermissionDenied
+    contexto.update(
+        modulo_actual=modulo,
+        titulo_panel=modulo["nombre"],
+        facturas=FacturaCompra.objects.select_related(
+            "proveedor", "documento_origen",
+        ).order_by("-fecha_emision", "-pk")[:20],
+    )
+    return render(request, "bodega/bodega.html", contexto)
+
+
+@login_required
+def vista_panel_finanzas(request):
+    contexto = contexto_operativo(request.user)
+    modulo = contexto["modulos_operativos"].get("finanzas")
+    if modulo is None:
+        raise PermissionDenied
+    facturas = Q(tipo_documento__in=(
+        FacturaCompra.TipoDocumento.FACTURA,
+        FacturaCompra.TipoDocumento.BOLETA,
+    ))
+    creditos = Q(
+        tipo_documento=FacturaCompra.TipoDocumento.NOTA_CREDITO,
+        estado_ingreso=FacturaCompra.EstadoIngreso.CONFIRMADO,
+        documento_origen__isnull=False,
+    )
+    contexto.update(
+        modulo_actual=modulo,
+        titulo_panel=modulo["nombre"],
+        resumen=FacturaCompra.objects.aggregate(
+            facturas=Count("pk", filter=facturas),
+            **{
+                nombre: Sum(campo, filter=facturas, default=0)
+                - Sum(campo, filter=creditos, default=0)
+                for nombre, campo in (
+                    ("neto", "subtotal_neto"),
+                    ("iva", "iva"),
+                    ("total", "total"),
+                )
+            },
+        ),
+    )
+    return render(request, "bodega/bodega.html", contexto)
 
 
 class EncabezadoFacturaForm(forms.Form):

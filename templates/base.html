@@ -370,10 +370,10 @@
 
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="{% static 'css/panel_operativo.css' %}">
+  <link rel="stylesheet" href="{% static 'css/panel_operativo.css' %}?v=20261129-16">
   {% block extra_head %}{% endblock %}
-  <link rel="stylesheet" href="{% static 'css/interfaz.css' %}">
-  <link rel="stylesheet" href="{% static 'css/guia_interactiva.css' %}">
+  <link rel="stylesheet" href="{% static 'css/interfaz.css' %}?v=20261129-16">
+  <link rel="stylesheet" href="{% static 'css/guia_interactiva.css' %}?v=20261129-16">
 </head>
 
 <body>
@@ -503,9 +503,9 @@
       <p class="perfil-configuracion-estado" data-configuracion-estado role="status" aria-live="polite"></p>
     </section>
   </dialog>
-  <script src="{% static 'js/navegacion_operativa.js' %}" defer></script>
-  <script src="{% static 'js/ambient_follow.js' %}" defer></script>
-  <script src="{% static 'js/guia_interactiva.js' %}" defer></script>
+  <script src="{% static 'js/navegacion_operativa.js' %}?v=20261129-16" defer></script>
+  <script src="{% static 'js/ambient_follow.js' %}?v=20261129-16" defer></script>
+  <script src="{% static 'js/guia_interactiva.js' %}?v=20261129-16" defer></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

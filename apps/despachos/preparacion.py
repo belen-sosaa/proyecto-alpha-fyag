@@ -7,9 +7,9 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from apps.bodega.models import Obra
-from apps.bodega.views import contexto_operativo
+from apps.empleados.contexto import contexto_operativo
 from apps.compras.models import EntidadComercial
-from apps.cuentas.decorators import facultad_requerida
+from apps.empleados.decorators import facultad_requerida
 
 
 class ObraForm(forms.ModelForm):

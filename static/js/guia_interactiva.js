@@ -47,8 +47,18 @@
 
   const overlay = makeElement("div", "guia-overlay");
   overlay.setAttribute("aria-hidden", "true");
+  const backdrop = makeElement("div", "guia-velo");
+  backdrop.hidden = true;
   const spotlight = makeElement("div", "guia-spotlight");
-  overlay.append(spotlight);
+  const neonFrame = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  neonFrame.classList.add("guia-neon-frame");
+  neonFrame.setAttribute("aria-hidden", "true");
+  neonFrame.setAttribute("preserveAspectRatio", "none");
+  const neonOutline = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  neonOutline.classList.add("guia-neon-outline");
+  neonFrame.append(neonOutline);
+  spotlight.append(neonFrame);
+  overlay.append(backdrop, spotlight);
   dialog.append(overlay);
 
   const card = makeElement("section", "guia-tarjeta");
@@ -333,6 +343,62 @@
   }
 
   let activeTour = null;
+  let placementFrame = null;
+
+  function schedulePlaceGuide() {
+    if (!activeTour || placementFrame !== null) return;
+    placementFrame = window.requestAnimationFrame(() => {
+      placementFrame = null;
+      placeGuide();
+    });
+  }
+
+  function startGuideTracking() {
+    window.addEventListener("resize", schedulePlaceGuide, { passive: true });
+    window.addEventListener("scroll", schedulePlaceGuide, { capture: true, passive: true });
+  }
+
+  function stopGuideTracking() {
+    window.removeEventListener("resize", schedulePlaceGuide);
+    window.removeEventListener("scroll", schedulePlaceGuide, true);
+    if (placementFrame !== null) {
+      window.cancelAnimationFrame(placementFrame);
+      placementFrame = null;
+    }
+  }
+
+  function clearGuideEffects() {
+    spotlight.classList.remove("is-sweeping");
+    spotlight.removeAttribute("style");
+    backdrop.hidden = true;
+    backdrop.removeAttribute("style");
+  }
+
+  const targetResizeObserver = new ResizeObserver(schedulePlaceGuide);
+
+  function updateNeonFrameSize() {
+    const bounds = neonFrame.getBoundingClientRect();
+    const frameWidth = bounds.width;
+    const frameHeight = bounds.height;
+    if (!frameWidth || !frameHeight) return;
+
+    const cornerRadius = Number.parseFloat(
+      window.getComputedStyle(spotlight).borderTopLeftRadius,
+    ) || 0;
+    const pathWidth = Math.max(0, frameWidth - 2);
+    const pathHeight = Math.max(0, frameHeight - 2);
+    const pathRadius = Math.max(0, cornerRadius - 1);
+    neonFrame.setAttribute("viewBox", `0 0 ${frameWidth} ${frameHeight}`);
+    neonOutline.setAttribute("x", "1");
+    neonOutline.setAttribute("y", "1");
+    neonOutline.setAttribute("width", String(pathWidth));
+    neonOutline.setAttribute("height", String(pathHeight));
+    neonOutline.setAttribute("rx", String(pathRadius));
+    neonOutline.setAttribute("ry", String(pathRadius));
+  }
+
+  const neonFrameResizeObserver = new ResizeObserver(updateNeonFrameSize);
+  neonFrameResizeObserver.observe(spotlight);
 
   function storeTourDone() {
     try {
@@ -346,6 +412,9 @@
     if (!activeTour) return;
     const tour = activeTour;
     activeTour = null;
+    stopGuideTracking();
+    targetResizeObserver.disconnect();
+    clearGuideEffects();
     if (completed && tour.markDone) storeTourDone();
     if (dialog.open && typeof dialog.close === "function") {
       dialog.close();
@@ -359,18 +428,39 @@
   function placeGuide() {
     if (!activeTour || !dialog.open) return;
     const step = activeTour.steps[activeTour.index];
-    if (!step || !isVisible(step.element)) return;
+    if (!step || !isVisible(step.element)) {
+      spotlight.style.visibility = "hidden";
+      backdrop.hidden = true;
+      return;
+    }
     const bounds = step.element.getBoundingClientRect();
     const padding = 8;
-    const left = Math.max(4, bounds.left - padding);
-    const top = Math.max(4, bounds.top - padding);
-    const width = Math.max(1, Math.min(window.innerWidth - left - 4, bounds.width + padding * 2));
-    const height = Math.max(1, Math.min(window.innerHeight - top - 4, bounds.height + padding * 2));
+    const left = bounds.left - padding;
+    const top = bounds.top - padding;
+    const width = Math.max(1, bounds.width + padding * 2);
+    const height = Math.max(1, bounds.height + padding * 2);
 
     spotlight.style.left = `${left}px`;
     spotlight.style.top = `${top}px`;
     spotlight.style.width = `${width}px`;
     spotlight.style.height = `${height}px`;
+    spotlight.style.borderRadius = window.getComputedStyle(step.element).borderRadius;
+    spotlight.style.visibility = "visible";
+
+    updateNeonFrameSize();
+
+    const viewWidth = window.innerWidth;
+    const viewHeight = window.innerHeight;
+    const holeLeft = Math.max(0, Math.min(viewWidth, left - 2));
+    const holeTop = Math.max(0, Math.min(viewHeight, top - 2));
+    const holeRight = Math.max(holeLeft, Math.min(viewWidth, left + width + 2));
+    const holeBottom = Math.max(holeTop, Math.min(viewHeight, top + height + 2));
+    backdrop.style.setProperty("--guia-hole-left", `${holeLeft}px`);
+    backdrop.style.setProperty("--guia-hole-top", `${holeTop}px`);
+    backdrop.style.setProperty("--guia-hole-right", `${holeRight}px`);
+    backdrop.style.setProperty("--guia-hole-bottom", `${holeBottom}px`);
+    backdrop.style.setProperty("--guia-hole-height", `${holeBottom - holeTop}px`);
+    backdrop.hidden = false;
 
     const cardBounds = card.getBoundingClientRect();
     const gap = 14;
@@ -434,7 +524,11 @@
     }
 
     activeTour.index = index;
+    spotlight.classList.remove("is-sweeping");
+    void neonFrame.getBoundingClientRect().width;
     const step = activeTour.steps[index];
+    targetResizeObserver.disconnect();
+    targetResizeObserver.observe(step.element);
     label.textContent = activeTour.label;
     counter.textContent = `Paso ${index + 1} de ${activeTour.steps.length}`;
     heading.textContent = step.title;
@@ -463,6 +557,8 @@
         dialog.setAttribute("open", "");
       }
     }
+    placeGuide();
+    spotlight.classList.add("is-sweeping");
     window.requestAnimationFrame(() => {
       placeGuide();
       heading.focus({ preventScroll: true });
@@ -480,6 +576,7 @@
       markDone,
       onFinish,
     };
+    startGuideTracking();
     showStep(0);
   }
 
@@ -495,8 +592,12 @@
     finishTour(false);
   });
   dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    activeTour = null;
+    stopGuideTracking();
+    targetResizeObserver.disconnect();
     dialog.hidden = true;
-    spotlight.removeAttribute("style");
+    clearGuideEffects();
     card.removeAttribute("style");
   });
   dialog.addEventListener("keydown", (event) => {
@@ -511,9 +612,6 @@
       if (activeTour && activeTour.index > 0) showStep(activeTour.index - 1, -1);
     }
   });
-  window.addEventListener("resize", placeGuide);
-  window.addEventListener("scroll", placeGuide, true);
-
   document.querySelectorAll("[data-guia-contextual]").forEach((button) => {
     button.addEventListener("click", () => {
       const title = app.dataset.guiaTitle || getModule() || "esta pantalla";

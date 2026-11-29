@@ -90,16 +90,117 @@
 
 .guia-spotlight {
   position: fixed;
-  border: 1.5px solid rgb(37 99 235 / 82%);
+  border: 2px solid transparent;
   border-radius: 0.7rem;
   background: transparent;
-  box-shadow: 0 0 0 9999px rgb(15 23 42 / 52%), 0 0 0 3px rgb(96 165 250 / 12%);
+  box-shadow: 0 0 0 9999px rgb(15 23 42 / 16%);
   pointer-events: none;
-  transition: left 160ms ease, top 160ms ease, width 160ms ease, height 160ms ease;
+  z-index: 1;
+}
+
+.guia-neon-frame {
+  position: absolute;
+  inset: -2px;
+  width: calc(100% + 4px);
+  height: calc(100% + 4px);
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.guia-neon-frame rect {
+  fill: none;
+  opacity: 0;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.guia-velo {
+  --guia-hole-left: 0px;
+  --guia-hole-top: 0px;
+  --guia-hole-right: 100%;
+  --guia-hole-bottom: 100%;
+  --guia-hole-height: 100%;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: rgb(15 23 42 / 8%);
+  backdrop-filter: blur(11px) saturate(0.82);
+  -webkit-backdrop-filter: blur(11px) saturate(0.82);
+  mask-image:
+    linear-gradient(#000 0 0),
+    linear-gradient(#000 0 0),
+    linear-gradient(#000 0 0),
+    linear-gradient(#000 0 0);
+  mask-size:
+    100% var(--guia-hole-top),
+    100% calc(100% - var(--guia-hole-bottom)),
+    var(--guia-hole-left) var(--guia-hole-height),
+    calc(100% - var(--guia-hole-right)) var(--guia-hole-height);
+  mask-position:
+    0 0,
+    0 100%,
+    0 var(--guia-hole-top),
+    100% var(--guia-hole-top);
+  mask-repeat: no-repeat;
+  mask-composite: add;
+  -webkit-mask-image:
+    linear-gradient(#000 0 0),
+    linear-gradient(#000 0 0),
+    linear-gradient(#000 0 0),
+    linear-gradient(#000 0 0);
+  -webkit-mask-size:
+    100% var(--guia-hole-top),
+    100% calc(100% - var(--guia-hole-bottom)),
+    var(--guia-hole-left) var(--guia-hole-height),
+    calc(100% - var(--guia-hole-right)) var(--guia-hole-height);
+  -webkit-mask-position:
+    0 0,
+    0 100%,
+    0 var(--guia-hole-top),
+    100% var(--guia-hole-top);
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-composite: source-over;
+}
+
+.guia-spotlight.is-sweeping .guia-neon-outline {
+  opacity: 0.72;
+  filter: drop-shadow(0 0 1px currentColor) drop-shadow(0 0 2px currentColor);
+  animation: guia-neon-breathe 2.4s ease-in-out infinite;
+}
+
+html[data-theme="dark"] .guia-velo {
+  background: rgb(2 6 23 / 14%);
+}
+
+.guia-neon-outline {
+  color: #2563eb;
+  stroke: currentColor;
+  stroke-width: 2px;
+}
+
+html[data-theme="dark"] .guia-neon-outline {
+  color: #38bdf8;
+}
+
+@keyframes guia-neon-breathe {
+  0%,
+  100% {
+    opacity: 0.58;
+    filter: drop-shadow(0 0 1px currentColor) drop-shadow(0 0 2px currentColor);
+  }
+
+  50% {
+    opacity: 1;
+    filter: drop-shadow(0 0 2px currentColor) drop-shadow(0 0 5px currentColor);
+  }
 }
 
 .guia-tarjeta {
   position: fixed;
+  z-index: 2;
   width: min(390px, calc(100vw - 24px));
   max-height: min(76vh, 34rem);
   overflow-y: auto;
@@ -252,8 +353,7 @@ html[data-theme="dark"] .boton-guia-demostracion {
 }
 
 html[data-theme="dark"] .guia-spotlight {
-  border-color: rgb(125 211 252 / 88%);
-  box-shadow: 0 0 0 9999px rgb(2 6 23 / 68%), 0 0 0 3px rgb(56 189 248 / 16%);
+  box-shadow: 0 0 0 9999px rgb(2 6 23 / 28%);
 }
 
 html[data-theme="dark"] .guia-tarjeta {
@@ -299,7 +399,8 @@ html[data-theme="dark"] .guia-tarjeta__acciones .guia-siguiente {
 
 html[data-blur="off"] .boton-guia,
 html[data-blur="off"] .boton-guia-demostracion,
-html[data-blur="off"] .guia-tarjeta {
+html[data-blur="off"] .guia-tarjeta,
+html[data-blur="off"] .guia-velo {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
@@ -307,6 +408,10 @@ html[data-blur="off"] .guia-tarjeta {
 html[data-motion="paused"] .guia-spotlight,
 html[data-motion="paused"] .guia-progreso__avance {
   transition: none !important;
+}
+
+html[data-motion="paused"] .guia-spotlight.is-sweeping .guia-neon-frame rect {
+  animation-play-state: paused;
 }
 
 @media (max-width: 38rem) {
@@ -328,5 +433,16 @@ html[data-motion="paused"] .guia-progreso__avance {
   .guia-spotlight,
   .guia-progreso__avance {
     transition: none;
+  }
+
+  .guia-neon-frame rect {
+    animation: none;
+  }
+}
+
+@media print {
+  .guia-velo,
+  .guia-neon-frame {
+    display: none !important;
   }
 }

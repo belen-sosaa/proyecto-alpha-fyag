@@ -12,9 +12,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from apps.bodega.views import contexto_operativo
-from apps.cuentas.decorators import facultad_requerida
-from apps.cuentas.roles import puede
+from apps.empleados.contexto import contexto_operativo
+from apps.empleados.decorators import facultad_requerida
+from apps.empleados.roles import puede
 from apps.reportes.utils.export_excel import export_workbook
 from apps.reportes.utils.export_pdf import export_pdf
 from .models import Articulo, BitacoraAuditoria, ConteoInventario, DetalleConteoInventario
