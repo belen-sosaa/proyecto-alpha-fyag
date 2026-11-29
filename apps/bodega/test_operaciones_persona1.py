@@ -1,13 +1,12 @@
 from datetime import date
 from decimal import Decimal
 from unittest.mock import patch
-from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
-from django.test import Client, TestCase
+from django.test import TestCase
 from django.urls import reverse
 
 from apps.compras.models import DetalleFactura, EntidadComercial, FacturaCompra
@@ -17,7 +16,7 @@ from apps.despachos.preparacion import ObraForm
 from apps.despachos.views import guardar_despacho
 from .conteos import guardar_conteo
 from .models import (
-    Articulo, BitacoraAuditoria, Categoria, ConteoInventario, MovimientoCardex, Obra, OperacionSincronizada,
+    Articulo, BitacoraAuditoria, Categoria, ConteoInventario, MovimientoCardex, Obra,
 )
 
 
@@ -203,98 +202,3 @@ class CierreConteoTests(OperacionesBodegaTests):
         self.assertEqual(conteo.estado, ConteoInventario.Estado.EN_PROCESO)
         self.assertEqual(self.saldos(), (10, 5))
         self.assertFalse(MovimientoCardex.objects.exists())
-
-
-class SincronizacionTests(OperacionesBodegaTests):
-    def setUp(self):
-        super().setUp()
-        self.url = reverse("sincronizar_offline")
-
-    def operacion(self, tipo="despacho", datos=None):
-        return {
-            "usuario": str(self.bodeguero.pk), "clave": str(uuid4()), "tipo": tipo,
-            "datos": datos if datos is not None else {"obra": self.obra.pk, "articulo": self.original.pk, "cantidad": 3},
-        }
-
-    def post(self, operacion):
-        return self.client.post(self.url, operacion, content_type="application/json")
-
-    def test_reintento_no_duplica_despacho_ni_respaldo(self):
-        operacion = self.operacion()
-        with (
-            patch("apps.bodega.offline.guardar_respaldo_sincronizacion") as respaldar,
-            patch("apps.despachos.views.guardar_respaldo_cardex"),
-            self.captureOnCommitCallbacks(execute=True),
-        ):
-            primera = self.post(operacion)
-            repetida = self.post(operacion)
-        self.assertEqual(primera.status_code, 201)
-        self.assertEqual(repetida.json(), {**primera.json(), "repetida": True})
-        self.assertEqual(Despacho.objects.count(), 1)
-        self.assertEqual(self.saldos(), (7, 5))
-        self.assertEqual(respaldar.call_args.args[0]["operacion_id"], operacion["clave"])
-        respaldar.assert_called_once()
-        self.assertEqual(self.post({**operacion, "datos": {**operacion["datos"], "cantidad": 4}}).status_code, 409)
-
-    def test_despacho_offline_conserva_precio_de_lista_y_costo_de_compra(self):
-        Obra.objects.filter(pk=self.obra.pk).update(
-            numero_presupuesto="P-045", tecnico_responsable="Técnico de prueba", presupuesto_asignado=1000,
-        )
-        Articulo.objects.filter(pk=self.original.pk).update(precio_lista=80)
-        self.costo_compra(self.original, 50)
-
-        respuesta = self.post(self.operacion())
-
-        self.assertEqual(respuesta.status_code, 201)
-        despacho = Despacho.objects.get(pk=respuesta.json()["id"])
-        self.assertEqual(despacho.numero_presupuesto, "P-045")
-        self.assertEqual(despacho.tecnico_responsable, "Técnico de prueba")
-        self.assertEqual(despacho.precio_unitario_aplicado, 80)
-        self.assertEqual(despacho.costo_unitario, 50)
-        self.assertEqual(despacho.valor_aplicado, 240)
-        self.obra.refresh_from_db()
-        self.assertEqual(self.obra.costo_materiales, 150)
-
-    def test_conteo_requiere_base_actual_y_se_guarda_una_vez(self):
-        articulo = self.client.get(self.url).json()["articulos"][0]
-        detalle = {"articulo_id": articulo["id"], "stock_fisico": 8, "stock_sistema": articulo["stock_fisico"], "ultimo_movimiento": articulo["ultimo_movimiento"]}
-        operacion = self.operacion("conteo", {"detalles": [detalle]})
-        primera = self.post(operacion)
-        self.assertEqual(primera.status_code, 201)
-        self.assertEqual(self.post(operacion).json()["id"], primera.json()["id"])
-        self.despacho()
-        self.assertEqual(self.post(self.operacion("conteo", {"detalles": [detalle]})).status_code, 409)
-        self.assertEqual(ConteoInventario.objects.count(), 1)
-        self.assertEqual(OperacionSincronizada.objects.count(), 1)
-        self.assertEqual(self.saldos(), (7, 5))
-
-    def test_valida_sesion_rol_y_csrf(self):
-        operacion = self.operacion()
-        self.assertEqual(Client().post(self.url, operacion, content_type="application/json").status_code, 401)
-        self.assertEqual(self.post({**operacion, "usuario": str(self.admin.pk)}).status_code, 403)
-        self.client.force_login(self.auditor)
-        self.assertEqual(self.client.get(self.url).status_code, 403)
-        self.assertEqual(self.post({**operacion, "usuario": str(self.auditor.pk)}).status_code, 403)
-        csrf = Client(enforce_csrf_checks=True)
-        csrf.force_login(self.bodeguero)
-        catalogo = csrf.get(self.url)
-        self.assertIn("no-store", catalogo.headers["Cache-Control"])
-        self.assertEqual(csrf.post(self.url, operacion, content_type="application/json").status_code, 403)
-        respuesta = csrf.post(self.url, operacion, content_type="application/json", HTTP_X_CSRFTOKEN=catalogo.json()["csrf"])
-        self.assertEqual(respuesta.status_code, 201)
-
-    def test_stock_insuficiente_no_consume_clave_de_reintento(self):
-        operacion = self.operacion(datos={"obra": self.obra.pk, "articulo": self.original.pk, "cantidad": 11})
-        self.assertEqual(self.post(operacion).status_code, 409)
-        self.assertFalse(OperacionSincronizada.objects.exists())
-        operacion["datos"]["cantidad"] = 1
-        self.assertEqual(self.post(operacion).status_code, 201)
-
-    def test_pantalla_publica_y_worker_sin_datos_privados(self):
-        pantalla = Client().get(reverse("operacion_offline"))
-        self.assertContains(pantalla, "Nuevo conteo físico")
-        self.assertNotContains(pantalla, self.obra.nombre)
-        worker = Client().get(reverse("service_worker"))
-        self.assertEqual(worker.status_code, 200)
-        self.assertIn("text/javascript", worker.headers["Content-Type"])
-        worker.close()

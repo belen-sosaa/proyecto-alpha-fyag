@@ -17,7 +17,8 @@ from django.conf import settings
 from django.contrib.auth.views import LogoutView
 from django.conf.urls.static import static
 from django.urls import include, path
-from django.views.generic import RedirectView
+from django.views.decorators.cache import never_cache
+from django.views.generic import RedirectView, TemplateView
 from apps.bodega.conteos import (
     consultar_discrepancias,
     finalizar_conteo,
@@ -27,7 +28,6 @@ from apps.bodega.conteos import (
     vista_discrepancias,
 )
 from apps.bodega.egresos import registrar_egreso, vista_cambio, vista_egreso
-from apps.bodega.offline import operacion_offline, service_worker, sincronizar
 from apps.bodega.views import vista_bodega, vista_cardex
 from apps.compras.entidades import gestionar_entidades
 from apps.compras.views import (
@@ -135,9 +135,14 @@ urlpatterns = [
     path('api/mermas/', registrar_egreso, {'tipo': 'MERMA'}, name='registrar_merma'),
     path('api/devoluciones/', registrar_egreso, {'tipo': 'DEVOLUCION'}, name='registrar_devolucion'),
     path('api/uso-interno/', registrar_egreso, {'tipo': 'USO_INTERNO'}, name='registrar_uso_interno'),
-    path('api/offline/sincronizar/', sincronizar, name='sincronizar_offline'),
-    path('operacion-offline/', operacion_offline, name='operacion_offline'),
-    path('service-worker.js', service_worker, name='service_worker'),
+    # Los navegadores que ya instalaron el worker anterior lo actualizan en esta misma URL.
+    path(
+        'service-worker.js',
+        never_cache(TemplateView.as_view(
+            template_name='retirar_service_worker.js', content_type='text/javascript; charset=utf-8',
+        )),
+        name='retirar_service_worker',
+    ),
 ]
 
 if settings.DEBUG:

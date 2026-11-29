@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import DatabaseError, transaction
-from django.db.models import Count, F, Max, Q
+from django.db.models import Count, F, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -47,7 +47,7 @@ class ObservacionConteoForm(forms.Form):
     )
 
 
-def guardar_conteo(usuario, lineas, observacion, bases=None):
+def guardar_conteo(usuario, lineas, observacion):
     # El conteo deja evidencia de lo que había en bodega. Los ajustes de inventario se hacen por separado.
     cantidades = dict(lineas)
     if len(cantidades) != len(lineas):
@@ -61,15 +61,6 @@ def guardar_conteo(usuario, lineas, observacion, bases=None):
         )
         if len(saldos) != len(cantidades):
             raise ValidationError("Uno de los artículos del conteo ya no está disponible.")
-        if bases is not None:
-            ultimos_movimientos = dict(MovimientoCardex.objects.filter(articulo_id__in=cantidades).values(
-                "articulo_id",
-            ).annotate(ultimo=Max("pk")).values_list("articulo_id", "ultimo"))
-            if any(bases[pk] != (saldo, ultimos_movimientos.get(pk)) for pk, saldo in saldos.items()):
-                raise ValidationError(
-                    "El inventario cambió desde la descarga. Actualiza los datos y realiza un nuevo conteo.",
-                    code="conflicto",
-                )
         conteo = ConteoInventario.objects.create(usuario=usuario, observacion=observacion)
         detalles = DetalleConteoInventario.objects.bulk_create([
             DetalleConteoInventario(
@@ -168,9 +159,8 @@ def _linea_json(detalle):
     }
 
 
-def datos_conteo(datos, *, con_base=False):
-    # Revisa la estructura y los límites de cada línea. La sincronización también exige el saldo y
-    # el último movimiento que vio la tablet.
+def datos_conteo(datos):
+    # Revisa la estructura y los límites de cada línea enviada a la API.
     detalles = datos.get("detalles") if isinstance(datos, dict) else None
     if not isinstance(detalles, list) or not 1 <= len(detalles) <= MAX_ARTICULOS:
         raise ValidationError(f"Ingresa entre 1 y {MAX_ARTICULOS} artículos.")
@@ -180,7 +170,6 @@ def datos_conteo(datos, *, con_base=False):
         raise ValidationError("La observación debe ser texto válido.")
 
     lineas = []
-    bases = {} if con_base else None
     for detalle in detalles:
         if not isinstance(detalle, dict):
             raise ValidationError("Cada línea debe incluir un artículo y una cantidad contada.")
@@ -190,18 +179,8 @@ def datos_conteo(datos, *, con_base=False):
             raise ValidationError("El identificador de artículo no es válido.")
         if type(cantidad) is not int or not 0 <= cantidad <= MAX_STOCK:
             raise ValidationError("La cantidad contada debe ser un entero no negativo dentro del rango de stock.")
-        if con_base:
-            saldo = detalle.get("stock_sistema")
-            cursor = detalle.get("ultimo_movimiento")
-            if (
-                type(saldo) is not int or not 0 <= saldo <= MAX_STOCK
-                or "ultimo_movimiento" not in detalle
-                or (cursor is not None and (type(cursor) is not int or not 1 <= cursor <= 2**63 - 1))
-            ):
-                raise ValidationError("Falta la base de inventario. Actualiza los datos para contar.")
-            bases[articulo] = (saldo, cursor)
         lineas.append((articulo, cantidad))
-    return lineas, observacion.strip(), bases
+    return lineas, observacion.strip()
 
 
 @facultad_requerida("registrar_conteo")

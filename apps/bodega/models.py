@@ -478,15 +478,6 @@ class ConteoInventario(models.Model):
         return self.detalles.filter(~Q(stock_fisico=F("stock_sistema")))
 
 
-class OperacionSincronizada(models.Model):
-    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
-    clave = models.UUIDField()
-    huella = models.CharField(max_length=64)
-    resultado = models.JSONField(default=dict)
-
-    class Meta:
-        constraints = [models.UniqueConstraint(fields=["usuario", "clave"], name="operacion_sincronizada_unica")]
-
 class DetalleConteoInventario(models.Model):
     conteo = models.ForeignKey(ConteoInventario, related_name="detalles", on_delete=models.PROTECT)
     articulo = models.ForeignKey(Articulo, on_delete=models.PROTECT)
