@@ -1,3 +1,5 @@
+import logging
+
 from django.contrib import messages
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
@@ -11,11 +13,31 @@ from pymongo.errors import PyMongoError
 from apps.bodega.models import Articulo, BitacoraAuditoria, Categoria
 from apps.bodega.views import contexto_operativo
 from apps.catalogo.consultas import filtrar_insumos
-from apps.catalogo.especificaciones import guardar_especificaciones
+from apps.catalogo.especificaciones import guardar_especificaciones, obtener_especificaciones
 from apps.catalogo.forms import ArticuloCatalogoForm, ArticuloForm
 from apps.compras.views import ultimas_compras
 from apps.cuentas.decorators import facultad_requerida
 from apps.despachos.models import Despacho
+
+
+logger = logging.getLogger(__name__)
+
+
+def _leer_especificaciones(articulo):
+    try:
+        documento = obtener_especificaciones(articulo.pk)
+    except (PyMongoError, ValueError):
+        logger.warning(
+            "No se pudieron consultar las especificaciones en MongoDB para el artículo %s.",
+            articulo.pk,
+            exc_info=True,
+        )
+        return None, True
+    if isinstance(documento, dict):
+        caracteristicas = documento.get("caracteristicas")
+        if isinstance(caracteristicas, dict) and caracteristicas:
+            return caracteristicas, False
+    return None, False
 
 
 def contexto_catalogo(usuario, titulo="Catálogo de insumos"):
@@ -207,7 +229,9 @@ def catalogo_editar(request, pk):
                 )
     else:
         articulo = get_object_or_404(Articulo, pk=pk)
-        form = ArticuloCatalogoForm(instance=articulo)
+        especificaciones, _ = _leer_especificaciones(articulo)
+        initial = {"especificaciones": especificaciones} if especificaciones else None
+        form = ArticuloCatalogoForm(instance=articulo, initial=initial)
     return render(request, "catalogo/catalogo.html", {
         **contexto, "form": form,
     })
@@ -267,7 +291,10 @@ def catalogo_eliminar(request, pk):
 def articulo_detalle(request, pk):
     articulo = get_object_or_404(Articulo.objects.select_related("categoria"), pk=pk)
     contexto = contexto_catalogo(request.user, "Detalle del artículo")
+    especificaciones, especificaciones_error = _leer_especificaciones(articulo)
     contexto["articulo"] = articulo
+    contexto["especificaciones"] = especificaciones
+    contexto["especificaciones_no_disponibles"] = especificaciones_error
     if contexto["perm"]["ver_costos"]:
         contexto["precios"] = ultimas_compras(articulo.pk).select_related("factura__proveedor")
     return render(request, "catalogo/articulo_detalle.html", contexto)

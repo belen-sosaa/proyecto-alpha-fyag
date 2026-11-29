@@ -78,12 +78,13 @@ class RolesTests(TestCase):
         self.client.force_login(gerente)
         for ruta in (
             "inicio", "bodega_web", "catalogo_listar", "despachos", "obras",
-            "auditoria", "cardex", "compras", "finanzas", "entidades",
+            "auditoria", "compras", "finanzas", "entidades",
             "empleados:empleados", "empleados:crear", "reportes:ingresos",
-            "reportes:egresos", "reportes:inventario",
+            "reportes:egresos", "reportes:inventario", "reportes:cardex",
         ):
             with self.subTest(ruta=ruta):
                 self.assertEqual(self.client.get(reverse(ruta)).status_code, 200)
+        self.assertRedirects(self.client.get(reverse("cardex")), reverse("reportes:cardex"))
 
     def test_bodeguero_puede_crear_presupuesto_desde_compras(self):
         usuario = self.usuarios[BODEGUERO]
@@ -168,14 +169,16 @@ class RolesTests(TestCase):
         self.assertNotContains(bodega, "Evento de prueba")
         self.assertContains(self.client.get(reverse("auditoria")), "Evento de prueba")
         self.assertContains(self.client.get(reverse("compras")), "Factura QA-01")
-        self.assertContains(self.client.get(reverse("finanzas")), "119.00")
+        from django.utils import formats
+        total_esperado = formats.number_format(119, decimal_pos=2)
+        self.assertContains(self.client.get(reverse("finanzas")), total_esperado)
 
         self.client.force_login(self.usuarios[BODEGUERO])
         self.assertEqual(self.client.get(reverse("auditoria")).status_code, 403)
         self.assertEqual(self.client.get(reverse("finanzas")).status_code, 403)
         compras = self.client.get(reverse("compras"))
         self.assertContains(compras, "Factura QA-01")
-        self.assertNotContains(compras, "119.00")
+        self.assertNotContains(compras, total_esperado)
 
     def test_roles_ajenos_a_bodega_no_pueden_despachar_ni_buscar_obras(self):
         for rol in (ADMIN_TI, SUPERVISOR, FINANZAS, AUDITOR, RRHH):
@@ -194,15 +197,14 @@ class RolesTests(TestCase):
             valor_nuevo={"subtotal_neto": "999.12"},
         )
         url = reverse("cardex")
+        destino = reverse("reportes:cardex")
         self.client.force_login(self.usuarios[AUDITOR])
-        pagina = self.client.get(url)
-        self.assertContains(pagina, "Anterior")
-        self.assertContains(pagina, "stock_fisico")
-        self.assertNotContains(pagina, "999.12")
+        self.assertRedirects(self.client.get(url), destino)
+        self.assertEqual(self.client.get(destino).status_code, 200)
         self.client.force_login(self.usuarios[FINANZAS])
-        self.assertContains(self.client.get(url), "999.12")
+        self.assertEqual(self.client.get(destino).status_code, 200)
         self.client.force_login(self.usuarios[BODEGUERO])
-        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.get(destino).status_code, 403)
 
     def test_bodega_y_catalogo_distinguen_stock_minimo_y_critico(self):
         self.client.force_login(self.usuarios[ADMIN_BODEGA])

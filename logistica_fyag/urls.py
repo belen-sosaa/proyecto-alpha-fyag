@@ -25,7 +25,14 @@ from apps.bodega.conteos import (
     vista_conteos,
     vista_discrepancias,
 )
-from apps.bodega.egresos import registrar_egreso, vista_egreso
+from apps.bodega.egresos import (
+    registrar_ajuste,
+    registrar_egreso,
+    registrar_uso_interno,
+    vista_ajuste,
+    vista_egreso,
+    vista_uso_interno,
+)
 from apps.bodega.views import vista_bodega
 from apps.compras.entidades import gestionar_entidades
 from apps.compras.views import (
@@ -70,6 +77,7 @@ urlpatterns = [
     path('operaciones/', RedirectView.as_view(pattern_name='inicio', query_string=True)),
     path('bodega/', vista_bodega, name='bodega_web'),
     path('bodega/inventario/', RedirectView.as_view(pattern_name='catalogo_listar', query_string=True), name='inventario'),
+    path('bodega/cardex/', RedirectView.as_view(pattern_name='reportes:cardex', query_string=True), name='cardex'),
     path('bodega/conteos/', vista_conteos, name='conteos'),
     path('bodega/conteos/nuevo/', nuevo_conteo, name='nuevo_conteo'),
     path('bodega/conteos/<int:conteo_id>/', vista_discrepancias, name='discrepancias_conteo'),
@@ -77,6 +85,8 @@ urlpatterns = [
     path('bodega/conteos/<int:conteo_id>/exportar/pdf/', vista_discrepancias, {"formato": "pdf"}, name='discrepancias_conteo_pdf'),
     path('bodega/mermas/', vista_egreso, {'tipo': 'MERMA'}, name='merma_crear'),
     path('bodega/devoluciones/', vista_egreso, {'tipo': 'DEVOLUCION'}, name='devolucion_crear'),
+    path('bodega/uso-interno/', vista_uso_interno, name='uso_interno_crear'),
+    path('bodega/ajustes/', vista_ajuste, name='ajuste_crear'),
     path('auditoria/', vista_bodega, {'modulo': 'auditoria'}, name='auditoria'),
     path('compras/', vista_bodega, {'modulo': 'compras'}, name='compras'),
     path('compras/nueva/', vista_registrar_compra, name='vista_registrar_compra'),
@@ -122,6 +132,8 @@ urlpatterns = [
     path('api/conteos/<int:conteo_id>/discrepancias/', consultar_discrepancias, name='api_discrepancias_conteo'),
     path('api/mermas/', registrar_egreso, {'tipo': 'MERMA'}, name='registrar_merma'),
     path('api/devoluciones/', registrar_egreso, {'tipo': 'DEVOLUCION'}, name='registrar_devolucion'),
+    path('api/uso-interno/', registrar_uso_interno, name='registrar_uso_interno'),
+    path('api/ajustes/', registrar_ajuste, name='registrar_ajuste'),
 ]
 
 if settings.DEBUG:
