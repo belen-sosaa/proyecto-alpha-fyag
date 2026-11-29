@@ -2,7 +2,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Q, Sum
-from django.shortcuts import redirect, render
+from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
 
@@ -217,12 +217,3 @@ def vista_bodega(request, modulo=None):
             },
         )
     return render(request, "bodega/bodega.html", contexto)
-
-
-@login_required
-def vista_cardex(request):
-    contexto = contexto_operativo(request.user)
-    auditoria = contexto["modulos_operativos"].get("auditoria")
-    if auditoria is None:
-        raise PermissionDenied
-    return redirect("/reportes/cardex/")

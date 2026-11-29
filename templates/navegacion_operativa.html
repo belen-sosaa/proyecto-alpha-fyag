@@ -44,6 +44,11 @@
           </a>
         {% endif %}
       {% endfor %}
+      {% if perm.reporte_cardex %}
+        <a href="{% url 'reportes:cardex' %}" class="motion-safe:transition-colors motion-safe:duration-200 focus-visible:ring-2 focus-visible:ring-blue-300"{% if request.resolver_match.view_name == "reportes:cardex" %} aria-current="page"{% endif %}>
+          <i class="fas fa-clipboard-list" aria-hidden="true"></i> Cardex
+        </a>
+      {% endif %}
     </nav>
 
     <button
