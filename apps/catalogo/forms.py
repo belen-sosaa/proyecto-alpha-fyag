@@ -1,7 +1,16 @@
+import json
+
 from django import forms
 
 from apps.bodega.models import Articulo
 from apps.catalogo.especificaciones import validar_caracteristicas
+
+
+class EspecificacionesJSONField(forms.JSONField):
+    def prepare_value(self, value):
+        if isinstance(value, dict):
+            return json.dumps(value, ensure_ascii=False, indent=2)
+        return super().prepare_value(value)
 
 
 class ArticuloForm(forms.ModelForm):
@@ -74,7 +83,7 @@ class ArticuloForm(forms.ModelForm):
 
 class ArticuloCatalogoForm(ArticuloForm):
     # Catálogo agrega una ficha opcional de características y deja fuera el stock físico.
-    especificaciones = forms.JSONField(
+    especificaciones = EspecificacionesJSONField(
         required=False,
         label="Especificaciones técnicas",
         widget=forms.Textarea(attrs={

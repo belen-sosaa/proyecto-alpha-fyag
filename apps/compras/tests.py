@@ -432,9 +432,11 @@ class UltimosPreciosTests(TestCase):
         filtrada = self.client.get(reverse("api_ultimos_precios", args=[self.otro_articulo.pk])).json()
         self.assertEqual([precio["factura_id"] for precio in filtrada], [otra.pk])
 
+        from django.utils import formats
+        precio_esperado = formats.number_format(80, decimal_pos=2)
         pagina = self.client.get(reverse("ultimos_precios"), {"articulo": self.articulo.pk})
         self.assertContains(pagina, "Proveedor QA", count=3)
-        self.assertContains(pagina, "80.00")
+        self.assertContains(pagina, precio_esperado)
         self.assertNotContains(pagina, "Factura NC-1")
         self.assertContains(self.client.get(reverse("catalogo_listar")), "Últimos precios")
 
@@ -442,7 +444,7 @@ class UltimosPreciosTests(TestCase):
         detalle = self.client.get(detalle_url)
         self.assertContains(detalle, "Últimos tres precios de compra")
         self.assertContains(detalle, "Proveedor QA", count=3)
-        self.assertContains(detalle, "80.00")
+        self.assertContains(detalle, precio_esperado)
         self.client.force_login(self.bodeguero)
         self.assertNotContains(self.client.get(detalle_url), "Proveedor QA")
 

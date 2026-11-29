@@ -168,14 +168,16 @@ class RolesTests(TestCase):
         self.assertNotContains(bodega, "Evento de prueba")
         self.assertContains(self.client.get(reverse("auditoria")), "Evento de prueba")
         self.assertContains(self.client.get(reverse("compras")), "Factura QA-01")
-        self.assertContains(self.client.get(reverse("finanzas")), "119.00")
+        from django.utils import formats
+        total_esperado = formats.number_format(119, decimal_pos=2)
+        self.assertContains(self.client.get(reverse("finanzas")), total_esperado)
 
         self.client.force_login(self.usuarios[BODEGUERO])
         self.assertEqual(self.client.get(reverse("auditoria")).status_code, 403)
         self.assertEqual(self.client.get(reverse("finanzas")).status_code, 403)
         compras = self.client.get(reverse("compras"))
         self.assertContains(compras, "Factura QA-01")
-        self.assertNotContains(compras, "119.00")
+        self.assertNotContains(compras, total_esperado)
 
     def test_roles_ajenos_a_bodega_no_pueden_despachar_ni_buscar_obras(self):
         for rol in (ADMIN_TI, SUPERVISOR, FINANZAS, AUDITOR, RRHH):
