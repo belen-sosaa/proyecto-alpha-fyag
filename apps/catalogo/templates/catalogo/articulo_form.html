@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Nuevo artículo{% endblock %}
+{% block title %}Nuevo insumo{% endblock %}
 {% block extra_head %}{% include "estilos_fichas.html" %}{% endblock %}
 
 {% block content %}
@@ -11,7 +11,7 @@
     {% include "catalogo/campos_alta_articulo.html" %}
 
     <div class="acciones-ficha">
-      <button type="submit" class="boton-confirmar"><i class="fas fa-check" aria-hidden="true"></i> Guardar artículo</button>
+      <button type="submit" class="boton-confirmar"><i class="fas fa-check" aria-hidden="true"></i> Guardar insumo</button>
       <a class="boton boton-secundario" href="{% url 'bodega_web' %}">Cancelar</a>
     </div>
   </form>

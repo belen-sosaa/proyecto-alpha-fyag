@@ -6,9 +6,9 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 
-from apps.bodega.views import contexto_operativo
-from apps.cuentas.decorators import facultad_requerida
-from apps.cuentas.roles import puede
+from apps.empleados.contexto import contexto_operativo
+from apps.empleados.decorators import facultad_requerida
+from apps.empleados.roles import puede
 
 from .forms import ReporteCardexForm, ReporteIngresosForm, ReporteEgresosForm, ReporteInventarioForm
 from .services import CARDEX_COLUMNAS, ReportQueryService, filas_cardex, movimientos_cardex
@@ -25,13 +25,11 @@ TIPOS_DE_REPORTE = (
 
 
 def _authorize(request, report):
-    # Comprueba el permiso del reporte antes de generar un archivo descargable.
     if not puede(request.user, f"reporte_{report}"):
         raise PermissionDenied("Tu rol no tiene permiso para este reporte.")
 
 
 def _navigation_context(request):
-    # Prepara la lista de reportes que el usuario puede abrir desde el panel.
     context = contexto_operativo(request.user)
     modulo = context["modulos_operativos"].get("reportes")
     if modulo is None:
@@ -50,15 +48,12 @@ def _navigation_context(request):
 
 @login_required
 def inicio(request):
-    # Muestra la portada de reportes con las opciones disponibles para el rol.
     return render(request, "reportes/inicio.html", _navigation_context(request))
 
 
 @facultad_requerida("reporte_cardex")
 @require_GET
 def reporte_cardex(request, formato=None):
-    # Aplica los filtros al historial. La vista en pantalla se pagina y la descarga incluye todos
-    # los resultados filtrados.
     formulario = ReporteCardexForm(request.GET)
     valido = formulario.is_valid()
     filtros = formulario.cleaned_data if valido else {}
@@ -83,7 +78,6 @@ def reporte_cardex(request, formato=None):
 
 
 def _report_context(request, report, form_class, title):
-    # Reúne los resultados, el título y el permiso para mostrar costos en un reporte.
     context = _navigation_context(request)
     if not context["perm"][f"reporte_{report}"]:
         raise PermissionDenied("Tu rol no tiene permiso para este reporte.")
@@ -100,7 +94,6 @@ def _report_context(request, report, form_class, title):
 
 @login_required
 def reporte_ingresos(request):
-    # Muestra el detalle de los documentos de compra y otros ingresos para los filtros elegidos.
     context, _ = _report_context(
         request, "ingresos", ReporteIngresosForm, "Reporte de ingresos"
     )
@@ -109,8 +102,6 @@ def reporte_ingresos(request):
 
 @login_required
 def reporte_egresos(request):
-    # Muestra las salidas de materiales con las cantidades y los destinos que coinciden con la
-    # búsqueda.
     context, _ = _report_context(
         request, "egresos", ReporteEgresosForm, "Reporte de egresos"
     )
@@ -119,7 +110,6 @@ def reporte_egresos(request):
 
 @login_required
 def reporte_inventario(request):
-    # Muestra los saldos actuales y sus alertas para los artículos filtrados.
     context, _ = _report_context(
         request, "inventario", ReporteInventarioForm, "Reporte de inventario"
     )
@@ -128,7 +118,6 @@ def reporte_inventario(request):
 
 @login_required
 def exportar_ingresos_excel(request):
-    # Genera una planilla con las filas filtradas del reporte de ingresos y los totales autorizados.
     _authorize(request, "ingresos")
     service = ReportQueryService(request)
     result = service.get("ingresos", ReporteIngresosForm)
@@ -160,7 +149,6 @@ def exportar_ingresos_excel(request):
 
 @login_required
 def exportar_ingresos_pdf(request):
-    # Imprime en PDF la consulta de ingresos con sus filtros y los montos permitidos.
     _authorize(request, "ingresos")
     service = ReportQueryService(request)
     result = service.get("ingresos", ReporteIngresosForm)
@@ -186,7 +174,6 @@ def exportar_ingresos_pdf(request):
 
 @login_required
 def exportar_egresos_excel(request):
-    # Escribe las salidas filtradas en Excel para que se puedan revisar como tabla.
     _authorize(request, "egresos")
     service = ReportQueryService(request)
     result = service.get("egresos", ReporteEgresosForm)
@@ -205,7 +192,6 @@ def exportar_egresos_excel(request):
 
 @login_required
 def exportar_egresos_pdf(request):
-    # Prepara un PDF de los egresos que coinciden con la consulta.
     _authorize(request, "egresos")
     service = ReportQueryService(request)
     result = service.get("egresos", ReporteEgresosForm)
@@ -224,8 +210,6 @@ def exportar_egresos_pdf(request):
 
 @login_required
 def exportar_inventario_excel(request):
-    # Exporta las existencias a Excel. Agrega las columnas de precio solo para los roles que pueden
-    # ver costos.
     _authorize(request, "inventario")
     service = ReportQueryService(request)
     result = service.get("inventario", ReporteInventarioForm)
@@ -236,7 +220,7 @@ def exportar_inventario_excel(request):
             for row in result["rows"]]
     totals = ["", "", "", "TOTAL", result["totals"]["unidades"], "", "", ""]
     if service.ver_costos:
-        headers += ["Precio Lista", "Valorización"]
+        headers += ["Costo unitario valorizado", "Valorización PMP"]
         rows = [[row["sku"], row["articulo"], row["categoria"], row["ubicacion"],
                  row["stock"], row["stock_minimo"], row["stock_critico"], row["estado_display"],
                  row["precio"], row["valorizacion"]] for row in result["rows"]]
@@ -250,7 +234,6 @@ def exportar_inventario_excel(request):
 
 @login_required
 def exportar_inventario_pdf(request):
-    # Genera la versión imprimible del inventario con las columnas permitidas para el usuario.
     _authorize(request, "inventario")
     service = ReportQueryService(request)
     result = service.get("inventario", ReporteInventarioForm)
@@ -260,7 +243,7 @@ def exportar_inventario_pdf(request):
             for row in result["rows"]]
     totals = ["", "", "", "TOTAL", result["totals"]["unidades"], "", "", ""]
     if service.ver_costos:
-        headers += ["Precio Lista", "Valorización"]
+        headers += ["Costo unitario valorizado", "Valorización PMP"]
         rows = [[row["sku"], row["articulo"], row["categoria"], row["ubicacion"],
                  row["stock"], row["stock_minimo"], row["stock_critico"], row["estado_display"],
                  row["precio"], row["valorizacion"]] for row in result["rows"]]

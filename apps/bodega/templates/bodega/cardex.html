@@ -4,7 +4,6 @@
 {% block title %}Cardex de movimientos · FYAG{% endblock %}
 
 {% block content %}
-  <a class="boton boton-secundario" href="{% url 'auditoria' %}">Volver a auditoría</a>
   {% if perm.reporte_cardex %}
     <a class="boton" href="{% url 'reportes:cardex' %}">Ver Cardex de materiales</a>
   {% endif %}
@@ -21,13 +20,17 @@
           {% for movimiento in pagina %}
             <tr>
               <td><time datetime="{{ movimiento.fecha_hora|date:'c' }}">{{ movimiento.fecha_hora|date:"d/m/Y H:i:s" }}</time></td>
-              <td>{{ movimiento.usuario.get_full_name|default:movimiento.usuario.get_username }}</td>
+              <td>{% if movimiento.usuario %}{{ movimiento.usuario.get_full_name|default:movimiento.usuario.get_username }}{% else %}Cuenta no identificada{% endif %}</td>
               <td><strong>{{ movimiento.accion }}</strong><br>{{ movimiento.entidad }} #{{ movimiento.id_registro }}</td>
               <td>
                 {% if movimiento.detalle %}<p>{{ movimiento.detalle }}</p>{% endif %}
                 {% if perm.ver_costos or movimiento.accion != "COMPRA" and movimiento.entidad not in entidades_de_compra %}
-                  {% if movimiento.valor_anterior %}<p><strong>Anterior</strong> {{ movimiento.valor_anterior }}</p>{% endif %}
-                  {% if movimiento.valor_nuevo %}<p><strong>Nuevo</strong> {{ movimiento.valor_nuevo }}</p>{% endif %}
+                  {% if movimiento.accion == "LOGIN_FALLIDO" %}
+                    <p><strong>Nuevo</strong> Acceso {{ movimiento.valor_nuevo.resultado }}</p>
+                  {% else %}
+                    {% if movimiento.valor_anterior %}<p><strong>Anterior</strong> {{ movimiento.valor_anterior }}</p>{% endif %}
+                    {% if movimiento.valor_nuevo %}<p><strong>Nuevo</strong> {{ movimiento.valor_nuevo }}</p>{% endif %}
+                  {% endif %}
                 {% endif %}
               </td>
             </tr>

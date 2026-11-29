@@ -10,7 +10,6 @@ from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Space
 
 
 def generar_comprobante_firmado(despacho, recepcion):
-    # Arma el PDF con los datos del despacho y dibuja los trazos de la firma guardada.
     titulo = f"Comprobante de despacho #{despacho.pk}"
     # El PDF se arma en memoria y se entrega en la descarga.
     buffer = BytesIO()

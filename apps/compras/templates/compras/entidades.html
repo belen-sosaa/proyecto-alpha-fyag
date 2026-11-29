@@ -45,14 +45,12 @@
         {% endif %}
         <div class="acciones-ficha">
           <button type="submit">Guardar ficha</button>
-          <a class="boton boton-secundario" href="{% url 'entidades' %}">Volver a entidades</a>
         </div>
       </form>
     </section>
   {% else %}
     <section class="ficha-operativa">
       <div class="panel-cabecera">
-        <a class="boton boton-secundario" href="{% url 'finanzas' %}">Volver a Finanzas</a>
         <a class="boton" href="{% url 'entidad_crear' %}">Nueva entidad</a>
       </div>
       <form method="get">

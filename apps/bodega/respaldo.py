@@ -10,8 +10,6 @@ logger = logging.getLogger(__name__)
 
 
 def documento_cardex(movimiento, **referencias):
-    # Arma el documento de MongoDB usando el mismo identificador que tiene el movimiento en
-    # PostgreSQL.
     return {
         "_id": str(movimiento.pk),
         "movimiento_id": movimiento.pk,
@@ -29,8 +27,6 @@ def documento_cardex(movimiento, **referencias):
 
 
 def guardar_respaldo_cardex(documentos):
-    # Guarda una copia de cada movimiento confirmado. Si el documento ya existe, conserva su
-    # contenido.
     if not documentos:
         return
     operaciones = [
@@ -45,14 +41,3 @@ def guardar_respaldo_cardex(documentos):
             "Falló el respaldo de Cardex en MongoDB para los movimientos %s.",
             [documento["movimiento_id"] for documento in documentos],
         )
-
-
-def guardar_respaldo_sincronizacion(documento):
-    # Respalda qué operación de la tablet se confirmó y a qué registro quedó vinculada.
-    try:
-        with timeout(3):
-            obtener_base()["sincronizacion_tablets"].update_one(
-                {"_id": documento["_id"]}, {"$setOnInsert": documento}, upsert=True,
-            )
-    except PyMongoError:
-        logger.exception("Falló el respaldo de la operación sincronizada %s.", documento["operacion_id"])

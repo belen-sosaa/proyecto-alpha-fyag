@@ -1,21 +1,49 @@
+import json
+
 from django import forms
 
 from apps.bodega.models import Articulo
 from apps.catalogo.especificaciones import validar_caracteristicas
 
 
+class EspecificacionesJSONField(forms.JSONField):
+    def prepare_value(self, value):
+        if isinstance(value, dict):
+            return json.dumps(value, ensure_ascii=False, indent=2)
+        return super().prepare_value(value)
+
+
 class ArticuloForm(forms.ModelForm):
+    stock_disponible = forms.IntegerField(label="Stock disponible", required=False, disabled=True)
+    stock_comprometido = forms.IntegerField(
+        label="Stock comprometido", min_value=0, required=False, initial=0,
+    )
+
     # El alta desde Bodega incluye el stock inicial junto con la identificación del insumo.
     class Meta:
         model = Articulo
         fields = [
             "sku", "codigo_barras", "descripcion", "categoria", "unidad_medida",
-            "ubicacion_fisica", "sector_bodega", "stock_fisico", "stock_minimo", "stock_critico",
+            "ubicacion_fisica", "numero_bodega", "sector_bodega", "stock_fisico",
+            "stock_comprometido", "stock_disponible", "stock_minimo", "stock_critico",
         ]
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        stock = self.instance.stock_fisico or 0
+        comprometido = self.instance.stock_comprometido or 0
+        if self.is_bound:
+            try:
+                stock = int(self.data.get("stock_fisico", stock))
+            except (TypeError, ValueError):
+                pass
+            try:
+                comprometido = int(self.data.get("stock_comprometido", comprometido))
+            except (TypeError, ValueError):
+                pass
+        self.initial["stock_disponible"] = max(0, stock - comprometido)
+
     def clean_sku(self):
-        # Unifica el código interno en mayúsculas para detectar duplicados aunque se escriban de
-        # otra forma.
         sku = self.cleaned_data["sku"].strip().upper()
         existentes = Articulo.objects.filter(sku__iexact=sku)
         if self.instance.pk:
@@ -38,10 +66,24 @@ class ArticuloForm(forms.ModelForm):
             raise forms.ValidationError("Artículo ya registrado")
         return codigo
 
+    def clean_stock_comprometido(self):
+        campo = self.add_prefix("stock_comprometido")
+        if self.is_bound and campo not in self.data and self.instance.pk:
+            return self.instance.stock_comprometido
+        return self.cleaned_data.get("stock_comprometido") or 0
+
+    def clean(self):
+        datos = super().clean()
+        stock = datos.get("stock_fisico", self.instance.stock_fisico or 0)
+        comprometido = datos.get("stock_comprometido", self.instance.stock_comprometido or 0)
+        if stock is not None and comprometido is not None and comprometido > stock:
+            self.add_error("stock_comprometido", "El stock comprometido no puede superar el stock físico.")
+        return datos
+
 
 class ArticuloCatalogoForm(ArticuloForm):
     # Catálogo agrega una ficha opcional de características y deja fuera el stock físico.
-    especificaciones = forms.JSONField(
+    especificaciones = EspecificacionesJSONField(
         required=False,
         label="Especificaciones técnicas",
         widget=forms.Textarea(attrs={
@@ -54,12 +96,11 @@ class ArticuloCatalogoForm(ArticuloForm):
     class Meta(ArticuloForm.Meta):
         fields = [
             "sku", "codigo_barras", "descripcion", "categoria", "unidad_medida",
-            "ubicacion_fisica", "sector_bodega", "stock_minimo", "stock_critico",
+            "ubicacion_fisica", "numero_bodega", "sector_bodega", "stock_comprometido",
+            "stock_disponible", "stock_minimo", "stock_critico",
         ]
 
     def clean_especificaciones(self):
-        # Valida las características técnicas opcionales y convierte los errores en avisos del
-        # formulario.
         datos = self.cleaned_data.get("especificaciones")
         if datos is not None:
             try:
@@ -69,7 +110,6 @@ class ArticuloCatalogoForm(ArticuloForm):
         return datos
 
     def clean(self):
-        # Comprueba que el nivel crítico quede dentro del mínimo definido en la ficha del insumo.
         datos = super().clean()
         minimo = datos.get("stock_minimo")
         critico = datos.get("stock_critico")

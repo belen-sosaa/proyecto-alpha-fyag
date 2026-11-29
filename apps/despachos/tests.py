@@ -14,7 +14,7 @@ from pypdf import PdfReader
 
 from apps.bodega.models import Articulo, BitacoraAuditoria, Categoria, MovimientoCardex, Obra
 from apps.compras.models import EntidadComercial
-from apps.cuentas.roles import ADMIN_BODEGA, BODEGUERO, FINANZAS, SUPERVISOR
+from apps.empleados.roles import ADMIN_BODEGA, BODEGUERO, FINANZAS, SUPERVISOR
 from .models import Despacho, RecepcionDespacho
 
 
@@ -77,6 +77,16 @@ class DespachoTransaccionalTests(TestCase):
         self.assertContains(pagina, "REF-001 · Filtro")
         self.assertContains(pagina, "Obra de prueba")
         self.assertContains(pagina, "3 unidad")
+
+    def test_despacho_no_consume_stock_comprometido(self):
+        Articulo.objects.filter(pk=self.articulo.pk).update(stock_comprometido=4)
+        respuesta = self.despachar(7)
+        self.assertRedirects(respuesta, reverse("despachos"))
+        self.articulo.refresh_from_db()
+        self.assertEqual(self.articulo.stock_fisico, 10)
+        self.assertEqual(self.articulo.stock_disponible, 6)
+        self.assertFalse(Despacho.objects.exists())
+        self.assertFalse(MovimientoCardex.objects.exists())
 
     def test_historial_conserva_presupuesto_tecnico_y_precio_al_editar_sus_fichas(self):
         self.assertRedirects(self.despachar(3), reverse("despachos"))
@@ -170,6 +180,51 @@ class DespachoTransaccionalTests(TestCase):
 
         self.assertRedirects(respuesta, reverse("despachos"))
         self.assertEqual(callbacks, [])
+        self.comprobar_reversion()
+
+    def test_bloquea_despachos_a_obras_cerradas_y_conserva_su_historial(self):
+        for estado in (
+            Obra.EstadoObra.SUSPENDIDA,
+            Obra.EstadoObra.CANCELADA,
+            Obra.EstadoObra.FINALIZADA,
+        ):
+            with self.subTest(estado=estado):
+                Obra.objects.filter(pk=self.obra.pk).update(estado=estado)
+                respuesta = self.despachar(1)
+
+                self.assertRedirects(respuesta, reverse("despachos"))
+                self.assertFalse(Despacho.objects.exists())
+                self.assertFalse(MovimientoCardex.objects.exists())
+                self.articulo.refresh_from_db()
+                self.assertEqual(self.articulo.stock_fisico, 10)
+
+    def test_busqueda_de_obras_solo_ofrece_estados_operativos(self):
+        activas = [
+            Obra.objects.create(nombre=f"Edificio {estado}", estado=estado)
+            for estado in (
+                Obra.EstadoObra.ACTIVA,
+                Obra.EstadoObra.EN_PROCESO,
+            )
+        ]
+        for estado in (
+            Obra.EstadoObra.SUSPENDIDA,
+            Obra.EstadoObra.CANCELADA,
+            Obra.EstadoObra.FINALIZADA,
+        ):
+            Obra.objects.create(nombre=f"Edificio {estado}", estado=estado)
+
+        respuesta = self.client.get(reverse("obras_buscar"), {"q": "Edificio"})
+        self.assertEqual(
+            {obra["id"] for obra in respuesta.json()},
+            {obra.pk for obra in activas},
+        )
+
+    def test_articulo_inactivo_no_se_puede_despachar(self):
+        Articulo.objects.filter(pk=self.articulo.pk).update(activo=False)
+
+        respuesta = self.despachar(1)
+
+        self.assertRedirects(respuesta, reverse("despachos"))
         self.comprobar_reversion()
 
     def test_si_falla_bitacora_se_revierte_el_despacho(self):
@@ -377,6 +432,17 @@ class ArticuloPorCodigoTests(TestCase):
         self.assertEqual(self.client.get(url, {"codigo": "  "}).status_code, 400)
         self.assertEqual(self.client.get(url, {"codigo": "1" * 101}).status_code, 400)
         self.assertEqual(self.client.post(url).status_code, 405)
+
+    def test_busqueda_por_codigo_no_devuelve_articulos_inactivos(self):
+        self.client.force_login(self.bodeguero)
+        Articulo.objects.filter(pk=self.articulo.pk).update(activo=False)
+
+        respuesta = self.client.get(
+            reverse("articulo_por_codigo"),
+            {"codigo": self.articulo.codigo_barras},
+        )
+
+        self.assertEqual(respuesta.status_code, 404)
 
     def test_consulta_requiere_sesion_y_perm_solo_de_despacho_o_recepcion(self):
         url = reverse("articulo_por_codigo")

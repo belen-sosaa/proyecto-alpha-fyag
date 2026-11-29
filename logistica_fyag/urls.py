@@ -14,21 +14,30 @@
 #     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 from django.contrib import admin
 from django.conf import settings
-from django.contrib.auth.views import LogoutView
 from django.conf.urls.static import static
 from django.urls import include, path
 from django.views.generic import RedirectView
 from apps.bodega.conteos import (
     consultar_discrepancias,
-    finalizar_conteo,
     nuevo_conteo,
     registrar_conteo,
     vista_conteos,
     vista_discrepancias,
 )
-from apps.bodega.egresos import registrar_egreso, vista_cambio, vista_egreso
-from apps.bodega.offline import operacion_offline, service_worker, sincronizar
-from apps.bodega.views import vista_bodega, vista_cardex
+<<<<<<< HEAD
+from apps.bodega.egresos import (
+    registrar_ajuste,
+    registrar_egreso,
+    registrar_uso_interno,
+    vista_ajuste,
+    vista_egreso,
+    vista_uso_interno,
+)
+from apps.bodega.views import vista_bodega
+=======
+from apps.bodega.egresos import registrar_egreso, vista_egreso
+from apps.bodega.views import vista_auditoria, vista_cardex
+>>>>>>> 65fe62c (feat(ui): refinar modo oscuro, impresion, efectos de panel y guias)
 from apps.compras.entidades import gestionar_entidades
 from apps.compras.views import (
     confirmar_ingreso,
@@ -39,9 +48,16 @@ from apps.compras.views import (
     vista_ultimos_precios,
     vista_confirmar_compra,
     vista_registrar_compra,
+    vista_panel_compras,
+    vista_panel_finanzas,
 )
-from apps.cuentas.views import AccesoView
-from apps.cuentas.usuarios import alta_usuario, cambiar_acceso_usuario, detalle_usuario, usuarios
+from apps.empleados.views import (
+    AccesoView,
+    CerrarSesionView,
+    actualizar_perfil,
+    vista_inicio,
+    vista_panel_operativo,
+)
 from apps.catalogo.views import (
     articulo_crear,
     articulo_detalle,
@@ -49,6 +65,8 @@ from apps.catalogo.views import (
     catalogo_editar,
     catalogo_eliminar,
     catalogo_listar,
+    catalogo_autocompletar,
+    catalogo_cambiar_estado,
 )
 from apps.despachos.views import (
     articulo_por_codigo,
@@ -66,41 +84,42 @@ urlpatterns = [
     path("reportes/", include("apps.reportes.urls")),
     path("administracion/recursos-humanos/", include("apps.empleados.urls")),
     path('', AccesoView.as_view(), name='login'),
-    path('logout/', LogoutView.as_view(http_method_names=["post", "options"]), name='logout'),
-    # La lista, la ficha y las acciones de cuentas se comprueban con el permiso de Gerencia.
-    path('usuarios/', usuarios, name='usuarios'),
-    path('usuarios/nuevo/', alta_usuario, name='usuario_crear'),
-    path('usuarios/<int:pk>/', detalle_usuario, name='usuario_detalle'),
-    path('usuarios/<int:pk>/bloquear/', cambiar_acceso_usuario, {'bloquear': True}, name='usuario_bloquear'),
-    path('usuarios/<int:pk>/desbloquear/', cambiar_acceso_usuario, {'bloquear': False}, name='usuario_desbloquear'),
-    path('inicio/', vista_bodega, {'modulo': 'inicio'}, name='inicio'),
+    path('logout/', CerrarSesionView.as_view(), name='logout'),
+    path('perfil/actualizar/', actualizar_perfil, name='perfil_actualizar'),
+    path('inicio/', vista_inicio, name='inicio'),
     path('operaciones/', RedirectView.as_view(pattern_name='inicio', query_string=True)),
-    path('bodega/', vista_bodega, name='bodega_web'),
+    path('bodega/', vista_panel_operativo, name='bodega_web'),
     path('bodega/inventario/', RedirectView.as_view(pattern_name='catalogo_listar', query_string=True), name='inventario'),
-    path('bodega/cardex/', vista_cardex, name='cardex'),
+    path('bodega/cardex/', RedirectView.as_view(pattern_name='reportes:cardex', query_string=True), name='cardex'),
     path('bodega/conteos/', vista_conteos, name='conteos'),
     path('bodega/conteos/nuevo/', nuevo_conteo, name='nuevo_conteo'),
     path('bodega/conteos/<int:conteo_id>/', vista_discrepancias, name='discrepancias_conteo'),
     path('bodega/conteos/<int:conteo_id>/exportar/xlsx/', vista_discrepancias, {"formato": "xlsx"}, name='discrepancias_conteo_excel'),
     path('bodega/conteos/<int:conteo_id>/exportar/pdf/', vista_discrepancias, {"formato": "pdf"}, name='discrepancias_conteo_pdf'),
-    path('bodega/conteos/<int:conteo_id>/finalizar/', finalizar_conteo, name='finalizar_conteo'),
     path('bodega/mermas/', vista_egreso, {'tipo': 'MERMA'}, name='merma_crear'),
     path('bodega/devoluciones/', vista_egreso, {'tipo': 'DEVOLUCION'}, name='devolucion_crear'),
-    path('bodega/uso-interno/', vista_egreso, {'tipo': 'USO_INTERNO'}, name='uso_interno_crear'),
-    path('bodega/cambios/', vista_cambio, name='cambio_crear'),
+<<<<<<< HEAD
+    path('bodega/uso-interno/', vista_uso_interno, name='uso_interno_crear'),
+    path('bodega/ajustes/', vista_ajuste, name='ajuste_crear'),
     path('auditoria/', vista_bodega, {'modulo': 'auditoria'}, name='auditoria'),
     path('compras/', vista_bodega, {'modulo': 'compras'}, name='compras'),
+=======
+    path('auditoria/', vista_auditoria, name='auditoria'),
+    path('compras/', vista_panel_compras, name='compras'),
+>>>>>>> 65fe62c (feat(ui): refinar modo oscuro, impresion, efectos de panel y guias)
     path('compras/nueva/', vista_registrar_compra, name='vista_registrar_compra'),
     path('compras/<int:factura_id>/confirmar/', vista_confirmar_compra, name='vista_confirmar_compra'),
     path('catalogo/<int:pk>/precios/excel/', exportar_precios_excel, name='articulo_exportar_precios_excel'),
     path('compras/precios/', vista_ultimos_precios, name='ultimos_precios'),
-    path('finanzas/', vista_bodega, {'modulo': 'finanzas'}, name='finanzas'),
+    path('finanzas/', vista_panel_finanzas, name='finanzas'),
     path('finanzas/entidades/', gestionar_entidades, name='entidades'),
     path('finanzas/entidades/nueva/', gestionar_entidades, {'nueva': True}, name='entidad_crear'),
     path('finanzas/entidades/<int:pk>/', gestionar_entidades, name='entidad_editar'),
     path('articulos/nuevo/', articulo_crear, name="articulo_crear"),
     path('articulos/por-codigo/', articulo_por_codigo, name='articulo_por_codigo'),
     path('catalogo/', catalogo_listar, name='catalogo_listar'),
+    path('catalogo/api/autocompletar/', catalogo_autocompletar, name='catalogo_autocompletar'),
+    path('catalogo/<int:pk>/estado/', catalogo_cambiar_estado, name='catalogo_cambiar_estado'),
     path('catalogo/nuevo/', catalogo_crear, name='catalogo_crear'),
     path('catalogo/<int:pk>/detalle/', articulo_detalle, name='articulo_detalle'),
     path('bodega/mermas/nueva/', RedirectView.as_view(pattern_name='merma_crear')),
@@ -123,8 +142,6 @@ urlpatterns = [
     path('obras/', gestionar_obras, name='obras'),
     path('obras/nueva/', gestionar_obras, {'nueva': True}, name='obra_crear'),
     path('obras/<int:pk>/', gestionar_obras, name='obra_editar'),
-    path('obras/nueva/', gestionar_obras, {'nueva': True}, name='obras_nueva'),
-    path('obras/<int:pk>/editar/', gestionar_obras, name='obras_editar'),
     path('despacho/procesar/', procesar_despacho, name='procesar_despacho'),
     path('api/proveedores/', listar_proveedores, name='listar_proveedores'),
     path('api/articulos/<int:articulo_id>/ultimos-precios/', consultar_ultimos_precios, name='api_ultimos_precios'),
@@ -134,10 +151,8 @@ urlpatterns = [
     path('api/conteos/<int:conteo_id>/discrepancias/', consultar_discrepancias, name='api_discrepancias_conteo'),
     path('api/mermas/', registrar_egreso, {'tipo': 'MERMA'}, name='registrar_merma'),
     path('api/devoluciones/', registrar_egreso, {'tipo': 'DEVOLUCION'}, name='registrar_devolucion'),
-    path('api/uso-interno/', registrar_egreso, {'tipo': 'USO_INTERNO'}, name='registrar_uso_interno'),
-    path('api/offline/sincronizar/', sincronizar, name='sincronizar_offline'),
-    path('operacion-offline/', operacion_offline, name='operacion_offline'),
-    path('service-worker.js', service_worker, name='service_worker'),
+    path('api/uso-interno/', registrar_uso_interno, name='registrar_uso_interno'),
+    path('api/ajustes/', registrar_ajuste, name='registrar_ajuste'),
 ]
 
 if settings.DEBUG:

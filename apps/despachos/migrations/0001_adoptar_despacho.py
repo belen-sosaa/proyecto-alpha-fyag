@@ -3,7 +3,6 @@ from django.db import migrations, models
 
 
 def mover_tipo_de_contenido(apps, schema_editor, origen, destino):
-    # Cambia la aplicación a la que Django asocia el modelo de despacho.
     tipos = apps.get_model("contenttypes", "ContentType").objects.using(
         schema_editor.connection.alias
     )
@@ -19,12 +18,10 @@ def mover_tipo_de_contenido(apps, schema_editor, origen, destino):
 
 
 def adoptar_tipo_de_contenido(apps, schema_editor):
-    # Asocia a Despachos el registro del modelo que antes pertenecía a Bodega.
     mover_tipo_de_contenido(apps, schema_editor, "bodega", "despachos")
 
 
 def devolver_tipo_de_contenido(apps, schema_editor):
-    # Devuelve a Bodega la asociación del modelo si se revierte la migración.
     mover_tipo_de_contenido(apps, schema_editor, "despachos", "bodega")
 
 

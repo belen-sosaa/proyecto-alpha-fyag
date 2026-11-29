@@ -5,15 +5,39 @@ const campoFirma = formRecepcion.elements.firma;
 const confirmarRecepcion = formRecepcion.querySelector('button[type="submit"]');
 const estadoFirma = document.getElementById("estado-firma");
 const ayudaFirma = estadoFirma.textContent;
+const rootElement = document.documentElement;
 
-dibujo.strokeStyle = "#14213d";
-dibujo.fillStyle = dibujo.strokeStyle;
 dibujo.lineWidth = 3;
 dibujo.lineCap = "round";
 
 let trazos = [];
 let punteroActivo = null;
 let cantidadPuntos = 0;
+
+function actualizarColorFirma() {
+    const tinta = rootElement.dataset.theme === "dark" ? "#f8fafc" : "#14213d";
+    dibujo.strokeStyle = tinta;
+    dibujo.fillStyle = tinta;
+    dibujo.clearRect(0, 0, lienzoFirma.width, lienzoFirma.height);
+    trazos.forEach((trazo) => {
+        if (!trazo.length) return;
+        dibujo.beginPath();
+        if (trazo.length === 1) {
+            dibujo.arc(...trazo[0], dibujo.lineWidth / 2, 0, 2 * Math.PI);
+            dibujo.fill();
+            return;
+        }
+        dibujo.moveTo(...trazo[0]);
+        trazo.slice(1).forEach((punto) => dibujo.lineTo(...punto));
+        dibujo.stroke();
+    });
+}
+
+actualizarColorFirma();
+new MutationObserver(actualizarColorFirma).observe(rootElement, {
+    attributes: true,
+    attributeFilter: ["data-theme"],
+});
 
 function puntoFirma(evento) {
     // En un teléfono el dibujo se ve más pequeño. Convertimos cada toque al tamaño usado para guardar la firma.

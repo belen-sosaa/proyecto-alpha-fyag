@@ -18,7 +18,6 @@
     {{ form.as_p }}
     <div class="egreso-acciones">
       <button type="submit" class="boton-advertencia"><i class="fas fa-box-archive" aria-hidden="true"></i> Confirmar egreso</button>
-      <a class="boton boton-secundario" href="{% url 'bodega_web' %}">Volver a bodega</a>
     </div>
   </form>
   {% if devoluciones.number %}
@@ -32,7 +31,7 @@
     const justificacion = formularioEgreso.elements.justificacion;
     const botonConfirmar = formularioEgreso.querySelector('button[type="submit"]');
     function validarMotivo() {
-      botonConfirmar.disabled = justificacion.required && justificacion.value.trim() === "";
+      botonConfirmar.disabled = justificacion.value.trim() === "";
     }
     justificacion.addEventListener("input", validarMotivo);
     validarMotivo();

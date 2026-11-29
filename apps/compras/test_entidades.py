@@ -3,7 +3,7 @@ from django.contrib.auth.models import Group
 from django.test import TestCase
 from django.urls import reverse
 
-from apps.cuentas.roles import BODEGUERO, FINANZAS
+from apps.empleados.roles import BODEGUERO, FINANZAS
 
 from .models import EntidadComercial
 

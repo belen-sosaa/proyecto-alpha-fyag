@@ -25,7 +25,7 @@ load_dotenv(BASE_DIR / ".env")
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.getenv("DEBUG", "False").strip().lower() in ("true", "1", "yes")
 
 ALLOWED_HOSTS = ['.onrender.com', 'localhost', '127.0.0.1']
 
@@ -39,7 +39,6 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     "apps.bodega.apps.BodegaConfig",
-    "apps.cuentas.apps.CuentasConfig",
     "apps.catalogo.apps.CatalogoConfig",
     "apps.despachos.apps.DespachosConfig",
     "apps.compras",
@@ -128,7 +127,7 @@ AUTH_PASSWORD_VALIDATORS = [
 # https://docs.djangoproject.com/en/4.2/topics/i18n/
 
 # IDIOMA Y ZONA HORARIA
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'es-cl'
 
 TIME_ZONE = 'UTC'
 
@@ -158,7 +157,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # AUTENTICACIÓN Y REDIRECCIONES
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "inicio"
-CSRF_FAILURE_VIEW = "apps.cuentas.views.fallo_csrf"
+CSRF_FAILURE_VIEW = "apps.empleados.views.fallo_csrf"
 LOGOUT_REDIRECT_URL = "login"
 
 # SESIONES: VENCIMIENTO TRAS 15 MINUTOS DE INACTIVIDAD

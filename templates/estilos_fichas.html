@@ -2,9 +2,10 @@
   .ficha-operativa {
     max-width: 72rem;
     padding: clamp(16px, 3vw, 28px);
-    background: #fff;
-    border: 1px solid var(--borde);
+    background: var(--bg-surface);
+    border: var(--surface-border);
     border-radius: 15px;
+    color: var(--text-primary);
   }
   .ficha-operativa h2 { font-size: 1.15rem; font-weight: 700; }
   .ficha-operativa .panel-cabecera, .ficha-operativa .acciones-ficha {
@@ -14,12 +15,30 @@
   .ficha-operativa .registros { display: grid; gap: 10px; padding: 0; list-style: none; }
   .ficha-operativa .registro {
     display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px;
-    padding: 14px; border: 1px solid var(--borde); border-radius: 10px; background: #f8fafd;
+    padding: 14px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-surface-elevated);
   }
-  .ficha-operativa .registro p { color: var(--secundario); overflow-wrap: anywhere; }
+  .ficha-operativa .registro p { color: var(--text-secondary); overflow-wrap: anywhere; }
   .ficha-operativa form > .acciones-ficha { margin-top: 20px; }
-  .ficha-operativa fieldset { padding: 12px 16px; margin: 12px 0; border: 1px solid var(--borde); border-radius: 10px; }
+  .ficha-operativa form[method="get"] button.boton-confirmar { padding: 0.55rem 1.1rem; }
+  .ficha-operativa fieldset { padding: 12px 16px; margin: 12px 0; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-surface); }
   .ficha-operativa legend { padding: 0 6px; font-weight: 700; }
+  :root[data-theme="dark"] .ficha-operativa {
+    background: rgb(24 27 34 / 56%);
+    border: 1px solid rgb(255 255 255 / 10%);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 42%), inset 0 1px 0 rgb(255 255 255 / 10%);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+  :root[data-theme="dark"] .ficha-operativa .registro,
+  :root[data-theme="dark"] .ficha-operativa fieldset {
+    border-color: var(--border-subtle);
+    background: var(--bg-surface-elevated);
+    color: var(--text-primary);
+  }
+  :root[data-theme="dark"] .ficha-operativa:is(:hover, :focus-within) {
+    border-color: rgb(255 255 255 / 22%);
+    background: rgb(30 34 43 / 66%);
+  }
   @media (max-width: 560px) {
     .ficha-operativa .registro { grid-template-columns: 1fr; justify-items: start; }
   }

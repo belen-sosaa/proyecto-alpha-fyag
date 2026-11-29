@@ -11,12 +11,10 @@
     .enlace-secundario-inicio { position: relative; z-index: 1; }
     .tarjeta-inicio:has(.enlace-tarjeta-inicio:hover), .tarjeta-inicio-enlazada:hover { border-color: #60a5fa; }
     .tarjeta-inicio-enlazada, .tarjeta-inicio-enlazada:hover { color: inherit; }
-    .tarjetas-detalle-inicio { column-width: 25rem; column-count: 2; column-gap: 1rem; }
+    .tarjetas-detalle-inicio { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 1rem; }
     .tarjetas-detalle-inicio:empty { display: none; }
-    .tarjetas-detalle-inicio > * {
-      display: inline-block; width: 100%; margin-bottom: 1rem;
-      break-inside: avoid; vertical-align: top;
-    }
+    .tarjetas-detalle-inicio > * { min-width: 0; align-self: stretch; }
+    .tarjetas-detalle-inicio > :last-child:nth-child(odd) { grid-column: 1 / -1; }
     .distribucion-stock { display: grid; gap: 16px; margin-top: 18px; }
     .distribucion-stock-fila { --color-stock: #15803d; }
     .distribucion-stock-critico { --color-stock: #b91c1c; }
@@ -33,15 +31,25 @@
     .distribucion-stock-cifra { color: #475569; font-variant-numeric: tabular-nums; }
     .barra-stock { height: 8px; background: #edf1f6; border-radius: 999px; overflow: hidden; }
     .barra-stock span { display: block; height: 100%; background: var(--color-stock); border-radius: inherit; }
+    @media (max-width: 47.999rem) { .tarjetas-detalle-inicio { grid-template-columns: minmax(0, 1fr); } }
     .acceso-panel { margin-bottom: 20px; }
     .panel-cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 14px; }
-    .operaciones-bodega { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 16px; margin-bottom: 16px; }
-    .operaciones-bodega .panel { margin: 0; }
-    .acciones-egresos { display: grid; gap: 10px; }
+    .operaciones-bodega { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); align-items: stretch; gap: 16px; margin-bottom: 16px; }
+    .operaciones-bodega .panel { align-self: stretch; margin: 0; }
+    .operaciones-bodega .panel-cabecera { width: 100%; align-items: flex-start; }
+    .panel-bodega { display: grid; align-content: start; gap: 10px; padding: clamp(14px, 2vw, 20px); }
+    .panel-bodega .panel-cabecera { margin-bottom: 0; }
+    .bodega-indicador { display: inline-flex; align-items: center; gap: 6px; color: var(--texto); font-size: .82rem; font-weight: 650; }
+    .bodega-inventario-filtros { display: grid; grid-template-columns: minmax(14rem, 1fr) minmax(12rem, .7fr) auto auto; align-items: end; gap: 10px; margin: 8px 0; }
+    .bodega-inventario-filtros label { display: grid; gap: 5px; color: var(--texto); font-size: .85rem; font-weight: 650; }
+    .bodega-inventario-filtros input, .bodega-inventario-filtros select { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; background: var(--bg-surface-elevated); color: var(--texto); }
+    .bodega-paginacion { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; color: var(--secundario); }
+    .bodega-paginacion a { color: var(--azul); font-weight: 650; }
+    .acciones-egresos { display: flex; flex-wrap: wrap; gap: 8px; }
     .operaciones-bodega h2 i { margin-right: 6px; color: var(--azul); }
     .operaciones-bodega h2 .fa-triangle-exclamation { color: #b45309; }
     .accion { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 9px 14px; border-radius: 9px; background: var(--azul); color: #fff; font-weight: 650; text-decoration: none; }
-    .accion:hover { background: #1a44a6; }
+    .accion:hover, .accion:focus-visible { background: #1a44a6; color: #fff; }
     .vacio { margin: 8px 0 0; color: var(--secundario); }
     .registros { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 12px; padding: 0; margin: 0; list-style: none; }
     .registro { min-width: 0; padding: 13px 14px; border: 1px solid var(--borde); border-radius: 10px; background: #f8fafd; overflow-wrap: anywhere; }
@@ -52,68 +60,111 @@
     .resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 12px; margin: 16px 0 0; }
     .resumen dt { color: var(--secundario); }
     .resumen dd { margin: 5px 0 0; font-size: 1.25rem; font-weight: 750; }
+    @media (max-width: 48rem) { .bodega-inventario-filtros { grid-template-columns: minmax(0, 1fr); } }
   </style>
 {% endblock %}
 
 {% block content %}
   {% if modulo_actual.clave == "inicio" %}
-    {% include "cuentas/inicio.html" %}
+    {% include "empleados/inicio.html" %}
   {% elif modulo_actual.clave == "bodega" %}
-    {% if perm.despachar or perm.registrar_merma %}
+    {% if perm.despachar or perm.registrar_merma or perm.registrar_devolucion %}
       <div class="operaciones-bodega">
         {% if perm.despachar %}
-          <section class="panel" aria-labelledby="salida-a-obra">
+          <section class="panel panel-bodega" aria-labelledby="salida-a-obra">
             <div class="panel-cabecera">
               <h2 id="salida-a-obra"><i class="fas fa-truck-fast" aria-hidden="true"></i> Despacho a obra</h2>
-              <a class="accion" href="{% url 'despachos' %}#nuevo-despacho">Nuevo despacho</a>
-              {% if perm.gestionar_obras %}<a class="accion" href="{% url 'obras' %}">Ver obras</a>{% endif %}
             </div>
+            {% if ultimo_despacho %}
+              <p class="bodega-indicador">
+                Último despacho: {{ ultimo_despacho.articulo.descripcion }} a {{ ultimo_despacho.obra.nombre }}
+                · {{ ultimo_despacho.fecha_despacho|date:"d/m/Y H:i" }}
+              </p>
+            {% else %}
+              <p class="bodega-indicador">Sin despachos recientes.</p>
+            {% endif %}
           </section>
         {% endif %}
-        {% if perm.registrar_merma %}
-          <section class="panel" aria-labelledby="otros-egresos">
+        {% if perm.registrar_merma or perm.registrar_devolucion %}
+          <section class="panel panel-bodega" aria-labelledby="otros-egresos">
             <div class="panel-cabecera">
-              <h2 id="otros-egresos"><i class="fas fa-boxes-stacked" aria-hidden="true"></i> Movimientos de bodega</h2>
+              <h2 id="otros-egresos"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> Mermas y devoluciones</h2>
               <div class="acciones-egresos">
-                <a class="accion" href="{% url 'merma_crear' %}">Registrar merma</a>
-                {% if perm.registrar_uso_interno %}<a class="accion" href="{% url 'uso_interno_crear' %}">Registrar uso interno</a>{% endif %}
-                {% if perm.registrar_cambio %}<a class="accion" href="{% url 'cambio_crear' %}">Cambiar artículos en obra</a>{% endif %}
+                {% if perm.registrar_merma %}<a class="accion" href="{% url 'merma_crear' %}">Registrar merma</a>{% endif %}
                 {% if perm.registrar_devolucion %}
                   <a class="accion" href="{% url 'devolucion_crear' %}">Registrar devolución</a>
                 {% endif %}
               </div>
             </div>
+            {% if ultimo_egreso %}
+              <p class="bodega-indicador">
+                Último movimiento: {{ ultimo_egreso.get_tipo_display }} · {{ ultimo_egreso.articulo.descripcion }}
+                · {{ ultimo_egreso.cantidad }} · {{ ultimo_egreso.fecha_hora|date:"d/m/Y H:i" }}
+              </p>
+            {% else %}
+              <p class="bodega-indicador">Sin mermas ni devoluciones recientes.</p>
+            {% endif %}
           </section>
         {% endif %}
       </div>
     {% endif %}
     {% if perm.ver_conteos %}
-      <section class="panel" aria-labelledby="conteos-fisicos">
+      <section class="panel panel-bodega" aria-labelledby="conteos-fisicos">
         <div class="panel-cabecera">
           <h2 id="conteos-fisicos">Conteos físicos</h2>
           <a class="accion" href="{% url 'conteos' %}">Ver conteos</a>
         </div>
+        {% if ultimo_conteo %}
+          <p class="bodega-indicador">
+            Último conteo: {{ ultimo_conteo.get_estado_display }} · {{ ultimo_conteo.articulos_contados }} insumo{{ ultimo_conteo.articulos_contados|pluralize }}
+            · {{ ultimo_conteo.fecha_hora|date:"d/m/Y H:i" }}
+          </p>
+        {% else %}
+          <p class="bodega-indicador">Sin conteos registrados.</p>
+        {% endif %}
       </section>
     {% endif %}
-    <section class="panel" aria-labelledby="existencias">
-      <div class="panel-cabecera">
-        <h2 id="existencias">Existencias</h2>
-        {% if perm.ingresar_articulo %}<a class="accion" href="{% url 'articulo_crear' %}">Nuevo artículo</a>{% endif %}
-      </div>
-      <ul class="registros">
-        {% for articulo in existencias %}
-          <li class="registro">
-            <strong>{{ articulo.descripcion }}</strong>
-            <p><small>{{ articulo.sku }} · {{ articulo.categoria.nombre }}</small></p>
-            <p{% if articulo.es_stock_critico %} class="critico"{% elif articulo.es_stock_bajo %} class="bajo"{% endif %}>
-              {{ articulo.stock_fisico }} {{ articulo.unidad_medida }} · {{ articulo.estado }}{% if articulo.es_stock_bajo %} · Reponer{% endif %}
-            </p>
-          </li>
-        {% empty %}
-          <li class="vacio">Aún no hay artículos registrados.</li>
-        {% endfor %}
-      </ul>
-    </section>
+    {% if perm.ver_catalogo %}
+      <section class="panel panel-bodega" aria-labelledby="existencias">
+        <div class="panel-cabecera">
+          <h2 id="existencias">Catálogo de insumos · Existencias</h2>
+          <a class="accion" href="{% url 'catalogo_listar' %}">Abrir Catálogo completo</a>
+        </div>
+        <form method="get" action="{% url 'bodega_web' %}" class="bodega-inventario-filtros">
+          <label for="bodega-busqueda">
+            Buscar insumo
+            <input id="bodega-busqueda" type="search" name="q" value="{{ q }}" placeholder="SKU, descripción, código o ubicación">
+          </label>
+          <label for="bodega-categoria">
+            Categoría
+            <select id="bodega-categoria" name="categoria">
+              <option value="">Todas las categorías</option>
+              {% for categoria in categorias %}
+                <option value="{{ categoria.pk }}"{% if categoria_seleccionada == categoria.pk|stringformat:"s" %} selected{% endif %}>{{ categoria.nombre }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <button type="submit" class="accion">Filtrar</button>
+          <a class="accion" href="{% url 'bodega_web' %}">Limpiar</a>
+        </form>
+        <p class="bodega-indicador">
+          <i class="fas fa-boxes-stacked" aria-hidden="true"></i>
+          Insumos {{ existencias.start_index }}–{{ existencias.end_index }} de {{ total_existencias }}
+        </p>
+        {% include "bodega/inventario.html" with articulos=existencias %}
+        {% if existencias.paginator.num_pages > 1 %}
+          <nav class="bodega-paginacion" aria-label="Paginación del catálogo de insumos">
+            {% if existencias.has_previous %}
+              <a href="?q={{ q|urlencode }}&amp;categoria={{ categoria_seleccionada|urlencode }}&amp;pagina={{ existencias.previous_page_number }}">Anterior</a>
+            {% endif %}
+            <span>Página {{ existencias.number }} de {{ existencias.paginator.num_pages }}</span>
+            {% if existencias.has_next %}
+              <a href="?q={{ q|urlencode }}&amp;categoria={{ categoria_seleccionada|urlencode }}&amp;pagina={{ existencias.next_page_number }}">Siguiente</a>
+            {% endif %}
+          </nav>
+        {% endif %}
+      </section>
+    {% endif %}
   {% elif modulo_actual.clave == "auditoria" %}
     {% include "bodega/auditoria.html" %}
   {% elif modulo_actual.clave == "compras" %}

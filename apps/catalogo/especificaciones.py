@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 from math import isfinite
 
+from pymongo import timeout
+
 from apps.bodega.models import Articulo
 from apps.catalogo.mongo import obtener_base
 
@@ -86,6 +88,7 @@ def obtener_especificaciones(articulo_id):
     # Devuelve la ficha o None si no tiene especificaciones.
     validar_id(articulo_id)
 
-    return obtener_base()["especificaciones_insumos"].find_one(
-        {"_id": articulo_id}
-    )
+    with timeout(3):
+        return obtener_base()["especificaciones_insumos"].find_one(
+            {"_id": articulo_id}
+        )

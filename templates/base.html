@@ -4,8 +4,20 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#10224c">
-  <link rel="manifest" href="{% static 'manifest.json' %}">
+  <script>
+    try {
+      const root = document.documentElement;
+      const theme = localStorage.getItem("fyag-theme");
+      const motion = localStorage.getItem("fyag-motion");
+      const blur = localStorage.getItem("fyag-blur");
+      root.dataset.theme = theme === "dark" ? "dark" : "light";
+      if (motion === "paused") root.dataset.motion = "paused";
+      if (blur === "off") root.dataset.blur = "off";
+    } catch (error) {
+      console.warn("No se pudieron cargar las preferencias de apariencia.", error);
+      document.documentElement.dataset.theme = "light";
+    }
+  </script>
 
   <title>{% block title %}FYAG{% endblock %}</title>
 
@@ -99,10 +111,6 @@
     a {
       color: #1d4ed8;
       text-underline-offset: 3px;
-    }
-
-    a:hover {
-      color: #1e40af;
     }
 
     /* Mensajes de éxito, advertencia y error enviados por Django. */
@@ -362,47 +370,40 @@
 
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
-  {% if panel_operativo %}
-    <link rel="stylesheet" href="{% static 'css/panel_operativo.css' %}">
-  {% endif %}
+  <link rel="stylesheet" href="{% static 'css/panel_operativo.css' %}?v=20261129-16">
   {% block extra_head %}{% endblock %}
-  <link rel="stylesheet" href="{% static 'css/interfaz.css' %}">
+  <link rel="stylesheet" href="{% static 'css/interfaz.css' %}?v=20261129-16">
+  <link rel="stylesheet" href="{% static 'css/guia_interactiva.css' %}?v=20261129-16">
 </head>
 
 <body>
-  <div{% if panel_operativo %} class="panel-operativo panel-inicio"{% endif %}>
-    {% if panel_operativo %}
-      {% include "navegacion_operativa.html" %}
-    {% endif %}
-    <div{% if panel_operativo %} class="pagina-operativa"{% endif %}>
-      {% if panel_operativo %}
-        <header class="cabecera-operativa">
-          <button type="button" class="motion-safe:transition-colors motion-safe:duration-200" data-abrir-menu aria-controls="menu-operativo" aria-expanded="false">
-            <span aria-hidden="true">☰</span> Menú
-          </button>
-          <h1>{{ titulo_panel }}</h1>
-        </header>
-      {% else %}
-        <header class="cabecera">
-          <div class="marca">
-            <span class="marca-icono" aria-hidden="true">FY</span>
-            <div>
-              <strong>Logística FYAG</strong>
-              <small>Control Operativo</small>
-            </div>
-          </div>
-          {% if user.is_authenticated %}
-            <div class="usuario">
-              {% block datos_usuario %}Usuario: <strong>{{ user.get_username }}</strong>{% endblock %}
-            </div>
-          {% endif %}
-        </header>
-      {% endif %}
-      <div{% if not panel_operativo %} class="contenedor"{% endif %}>
+  <div
+    class="panel-operativo panel-inicio"
+    data-guia-module="{{ modulo_actual.clave|default:'' }}"
+    data-guia-title="{{ titulo_panel|default:'' }}"
+    data-guia-autostart="{% if request.path == '/inicio/' %}true{% else %}false{% endif %}"
+  >
+    {% include "navegacion_operativa.html" %}
+    <div class="pagina-operativa">
+      <div class="nebulosa-operativa" aria-hidden="true">
+        <span class="nebulosa-operativa__nube nebulosa-operativa__nube--indigo"></span>
+        <span class="nebulosa-operativa__nube nebulosa-operativa__nube--cobalt"></span>
+        <span class="nebulosa-operativa__nube nebulosa-operativa__nube--cyan"></span>
+      </div>
+      <header class="cabecera-operativa">
+        <button type="button" class="motion-safe:transition-colors motion-safe:duration-200" data-abrir-menu aria-controls="menu-operativo" aria-expanded="false">
+          <span aria-hidden="true">☰</span> Menú
+        </button>
+        <h1>{{ titulo_panel }}</h1>
+        <button type="button" class="boton-guia" data-guia-contextual aria-haspopup="dialog">
+          <span aria-hidden="true">?</span> Guía
+        </button>
+      </header>
+      <div>
         {% for message in messages %}
           <p class="mensaje {{ message.tags }}" role="status">{{ message }}</p>
         {% endfor %}
-        <main class="{% if panel_operativo %}contenido-operativo{% else %}contenido{% endif %}
+        <main class="contenido-operativo{% if contenido_enmarcado %} contenido-operativo--enmarcado{% endif %}
           motion-safe:[&_:is(button,.boton,.accion,select,textarea,input)]:transition
           motion-safe:[&_:is(button,.boton,.accion,select,textarea,input)]:duration-200
           motion-safe:[&_:is(button,.boton,.accion):not(:disabled):hover]:-translate-y-px
@@ -416,25 +417,95 @@
           [&_:is(.panel,.despacho-panel,.precio):hover]:shadow-md
           motion-safe:[&_tbody_tr]:transition-colors motion-safe:[&_tbody_tr]:duration-200
           [&_tbody_tr:not(.fila-stock-critico):hover]:bg-slate-50">
-          <div data-offline-config data-cuenta="{% if user.is_authenticated %}{{ user.pk }}{% endif %}"
-               data-sync="{% url 'sincronizar_offline' %}" data-worker="{% url 'service_worker' %}"
-               data-conteos="{% url 'conteos' %}" data-logout="{% url 'logout' %}">
-            {% if user.is_authenticated %}
-              <p data-offline-barra hidden><a href="{% url 'operacion_offline' %}">Operación sin conexión</a>
-                <span data-offline-estado role="status"></span></p>
-              <p data-offline-mensaje role="status" hidden></p>
-            {% endif %}
-          </div>
+          {% if volver_url %}
+            <a class="boton boton-secundario volver-modulo" href="{{ volver_url }}">Volver a {{ volver_nombre }}</a>
+          {% elif modulo_actual and request.path != modulo_actual.url %}
+            <a class="boton boton-secundario volver-modulo" href="{{ modulo_actual.url }}">Volver a {{ modulo_actual.nombre }}</a>
+          {% endif %}
           {% block content %}{% endblock %}
         </main>
       </div>
     </div>
   </div>
-  {% if panel_operativo %}
-    <script src="{% static 'js/navegacion_operativa.js' %}" defer></script>
-  {% endif %}
-  <script src="{% static 'js/cola-offline.js' %}" defer></script>
-  <script src="{% static 'js/operacion-offline.js' %}" defer></script>
+  <dialog id="panel-perfil" class="dialogo-perfil" aria-labelledby="titulo-perfil" aria-modal="true">
+    <header class="dialogo-perfil__cabecera">
+      <h2 id="titulo-perfil">Perfil y configuración</h2>
+      <button type="button" data-cerrar-perfil aria-label="Cerrar perfil" autofocus>×</button>
+    </header>
+    <section class="dialogo-perfil__seccion" aria-labelledby="titulo-mi-perfil">
+      <h3 id="titulo-mi-perfil">Mi perfil</h3>
+      {% if perfil_usuario %}
+        <form method="post" action="{% url 'perfil_actualizar' %}" enctype="multipart/form-data" class="perfil-formulario-foto">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <div class="perfil-foto-vista">
+            <img
+              data-foto-vista-previa
+              {% if perfil_usuario.foto_perfil %}
+                src="{{ perfil_usuario.foto_perfil.url }}"
+                data-foto-original="{{ perfil_usuario.foto_perfil.url }}"
+              {% else %}
+                data-foto-original=""
+                hidden
+              {% endif %}
+              alt=""
+            >
+            <span data-foto-fallback {% if perfil_usuario.foto_perfil %}hidden{% endif %} aria-hidden="true">
+              <i class="fas fa-user"></i>
+            </span>
+          </div>
+          <label for="foto-perfil">Foto de perfil</label>
+          <input
+            id="foto-perfil"
+            name="foto_perfil"
+            type="file"
+            accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+            aria-describedby="ayuda-foto-perfil"
+            data-foto-perfil
+          >
+          <p id="ayuda-foto-perfil">JPG, PNG o WEBP; máximo 2 MB.</p>
+          <div class="perfil-formulario-foto__acciones">
+            <button type="submit" class="boton-confirmar">Guardar foto</button>
+            {% if perfil_usuario.foto_perfil %}
+              <button type="submit" class="boton-peligro" name="eliminar_foto" value="1" formnovalidate>
+                Eliminar foto
+              </button>
+            {% endif %}
+          </div>
+        </form>
+      {% else %}
+        <p>Esta cuenta no tiene un perfil asociado para guardar una foto.</p>
+      {% endif %}
+    </section>
+    <section class="dialogo-perfil__seccion" aria-labelledby="titulo-preferencias">
+      <h3 id="titulo-preferencias">Rendimiento y accesibilidad</h3>
+      <label class="perfil-preferencia" for="tema-perfil">
+        <span>Tema</span>
+        <select id="tema-perfil" data-theme-select>
+          <option value="light">Claro</option>
+          <option value="dark">Oscuro</option>
+        </select>
+      </label>
+      <label class="perfil-preferencia" for="pausar-ambiente">
+        <span>Pausar animaciones ambientales</span>
+        <input id="pausar-ambiente" type="checkbox" data-motion-toggle>
+      </label>
+      <label class="perfil-preferencia" for="ahorro-grafico">
+        <span>Modo ahorro gráfico (sin desenfoque Glass)</span>
+        <input id="ahorro-grafico" type="checkbox" data-blur-toggle>
+      </label>
+      <button type="button" class="perfil-aplicar-cambios" data-aplicar-preferencias>
+        Aplicar cambios
+      </button>
+      <button type="button" class="boton-guia-demostracion" data-guia-demostracion>
+        Demostrar guía interactiva
+      </button>
+      <p class="perfil-configuracion-estado" data-configuracion-estado role="status" aria-live="polite"></p>
+    </section>
+  </dialog>
+  <script src="{% static 'js/navegacion_operativa.js' %}?v=20261129-16" defer></script>
+  <script src="{% static 'js/ambient_follow.js' %}?v=20261129-16" defer></script>
+  <script src="{% static 'js/guia_interactiva.js' %}?v=20261129-16" defer></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

@@ -14,20 +14,16 @@ class Despacho(models.Model):
     presupuesto_aplicado = models.DecimalField(max_digits=12, decimal_places=2, null=True, editable=False)
     tecnico_responsable = models.CharField(max_length=200, blank=True, editable=False, db_default="")
     precio_unitario_aplicado = models.DecimalField(max_digits=12, decimal_places=2, null=True, editable=False)
-    costo_unitario = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True, editable=False)
 
     class Meta:
         # Mantiene la tabla y los despachos creados cuando el modelo pertenecía a bodega.
         db_table = "bodega_despacho"
 
     def __str__(self):
-        # Identifica el despacho por su número y por el código del artículo.
         return f"Despacho {self.pk} - {self.articulo.sku}"
 
     @property
     def valor_aplicado(self):
-        # Multiplica la cantidad por el precio de lista guardado en el despacho. Si no hay precio
-        # registrado, el valor queda sin calcular.
         if self.precio_unitario_aplicado is not None:
             return self.cantidad * self.precio_unitario_aplicado
 
@@ -42,5 +38,4 @@ class RecepcionDespacho(models.Model):
     fecha_recepcion = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        # Identifica la recepción por el número del despacho al que pertenece.
         return f"Recepción del despacho {self.despacho_id}"

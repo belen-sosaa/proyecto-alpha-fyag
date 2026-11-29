@@ -15,7 +15,10 @@
         <li class="registro">
           <strong>{{ evento.accion }} · {{ evento.entidad }} #{{ evento.id_registro }}</strong>
           <p>{{ evento.detalle }}</p>
-          <small>{{ evento.usuario.get_full_name|default:evento.usuario.get_username }} · <time datetime="{{ evento.fecha_hora|date:'c' }}">{{ evento.fecha_hora|date:'d/m/Y H:i' }}</time></small>
+          <small>
+            {% if evento.usuario %}{{ evento.usuario.get_full_name|default:evento.usuario.get_username }}{% else %}Cuenta no identificada{% endif %}
+            · <time datetime="{{ evento.fecha_hora|date:'c' }}">{{ evento.fecha_hora|date:'d/m/Y H:i' }}</time>
+          </small>
           {% if evento.entidad == "ConteoInventario" and perm.ver_conteos %}
             <p><a href="{% url 'discrepancias_conteo' evento.id_registro %}">Ver reporte del conteo</a></p>
           {% endif %}

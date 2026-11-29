@@ -9,7 +9,6 @@ class RangoFechasForm(forms.Form):
     fecha_hasta = forms.DateField(required=False, input_formats=["%Y-%m-%d"])
 
     def clean(self):
-        # Revisa que el rango de fechas esté en orden antes de consultar los movimientos.
         datos = super().clean()
         if datos.get("fecha_desde") and datos.get("fecha_hasta"):
             if datos["fecha_desde"] > datos["fecha_hasta"]:
@@ -24,7 +23,7 @@ class ReporteIngresosForm(RangoFechasForm):
     )
     articulo = forms.CharField(required=False, max_length=200)
     tipo_documento = forms.ChoiceField(
-        choices=(("", "Todos"), ("FACTURA", "Factura"), ("GUIA_DESPACHO", "Guía"),
+        choices=(("", "Todos"), ("FACTURA", "Factura"), ("BOLETA", "Boleta"), ("GUIA_DESPACHO", "Guía"),
                  ("NOTA_CREDITO", "Nota de Crédito"), ("AJUSTE", "Ajuste")),
         required=False,
     )
@@ -38,8 +37,7 @@ class ReporteIngresosForm(RangoFechasForm):
 class ReporteEgresosForm(RangoFechasForm):
     tipo = forms.ChoiceField(
         choices=(("", "Todos"), ("DESPACHO", "Despacho"), ("MERMA", "Merma"),
-                 ("DEVOLUCION", "Devolución"), ("REVERSA", "Reversa"), ("USO_INTERNO", "Uso interno"),
-                 ("CAMBIO", "Cambio de artículo"), ("AJUSTE", "Ajuste")),
+                 ("DEVOLUCION", "Devolución"), ("REVERSA", "Reversa"), ("USO_INTERNO", "Uso interno")),
         required=False,
     )
     obra = forms.CharField(required=False, max_length=200)
