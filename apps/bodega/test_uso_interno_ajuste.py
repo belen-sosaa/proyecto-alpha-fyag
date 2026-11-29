@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 from pymongo.errors import PyMongoError
 
-from apps.cuentas.roles import (
+from apps.empleados.roles import (
     ADMIN_BODEGA,
     AUDITOR,
     BODEGUERO,

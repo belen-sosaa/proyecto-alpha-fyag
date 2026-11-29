@@ -74,3 +74,19 @@ def vista_bodega(request):
             .first()
         )
     return render(request, "bodega/bodega.html", contexto)
+
+
+@login_required
+def vista_auditoria(request):
+    contexto = contexto_operativo(request.user)
+    modulo = contexto["modulos_operativos"].get("auditoria")
+    if modulo is None:
+        raise PermissionDenied
+    contexto.update(
+        modulo_actual=modulo,
+        titulo_panel=modulo["nombre"],
+        eventos=BitacoraAuditoria.objects.select_related("usuario").order_by(
+            "-fecha_hora", "-pk",
+        )[:20],
+    )
+    return render(request, "bodega/bodega.html", contexto)

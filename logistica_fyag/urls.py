@@ -24,7 +24,6 @@ from apps.bodega.conteos import (
     vista_conteos,
     vista_discrepancias,
 )
-<<<<<<< HEAD
 from apps.bodega.egresos import (
     registrar_ajuste,
     registrar_egreso,
@@ -33,11 +32,7 @@ from apps.bodega.egresos import (
     vista_egreso,
     vista_uso_interno,
 )
-from apps.bodega.views import vista_bodega
-=======
-from apps.bodega.egresos import registrar_egreso, vista_egreso
-from apps.bodega.views import vista_auditoria, vista_cardex
->>>>>>> 65fe62c (feat(ui): refinar modo oscuro, impresion, efectos de panel y guias)
+from apps.bodega.views import vista_auditoria
 from apps.compras.entidades import gestionar_entidades
 from apps.compras.views import (
     confirmar_ingreso,
@@ -98,15 +93,10 @@ urlpatterns = [
     path('bodega/conteos/<int:conteo_id>/exportar/pdf/', vista_discrepancias, {"formato": "pdf"}, name='discrepancias_conteo_pdf'),
     path('bodega/mermas/', vista_egreso, {'tipo': 'MERMA'}, name='merma_crear'),
     path('bodega/devoluciones/', vista_egreso, {'tipo': 'DEVOLUCION'}, name='devolucion_crear'),
-<<<<<<< HEAD
     path('bodega/uso-interno/', vista_uso_interno, name='uso_interno_crear'),
     path('bodega/ajustes/', vista_ajuste, name='ajuste_crear'),
-    path('auditoria/', vista_bodega, {'modulo': 'auditoria'}, name='auditoria'),
-    path('compras/', vista_bodega, {'modulo': 'compras'}, name='compras'),
-=======
     path('auditoria/', vista_auditoria, name='auditoria'),
     path('compras/', vista_panel_compras, name='compras'),
->>>>>>> 65fe62c (feat(ui): refinar modo oscuro, impresion, efectos de panel y guias)
     path('compras/nueva/', vista_registrar_compra, name='vista_registrar_compra'),
     path('compras/<int:factura_id>/confirmar/', vista_confirmar_compra, name='vista_confirmar_compra'),
     path('catalogo/<int:pk>/precios/excel/', exportar_precios_excel, name='articulo_exportar_precios_excel'),

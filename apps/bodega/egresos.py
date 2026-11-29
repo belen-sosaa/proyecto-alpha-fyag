@@ -13,11 +13,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from apps.empleados.contexto import contexto_operativo
 from apps.compras.models import EntidadComercial
-<<<<<<< HEAD
-from apps.cuentas.roles import ADMIN_BODEGA, GERENTE, puede, rol_principal
-=======
-from apps.empleados.roles import puede
->>>>>>> 65fe62c (feat(ui): refinar modo oscuro, impresion, efectos de panel y guias)
+from apps.empleados.roles import ADMIN_BODEGA, GERENTE, puede, rol_principal
 from .models import Articulo, BitacoraAuditoria, MovimientoCardex
 from .respaldo import documento_cardex, guardar_respaldo_cardex
 
