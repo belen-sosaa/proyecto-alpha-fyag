@@ -376,6 +376,8 @@ class AccesoRUTTests(TestCase):
         self.assertContains(respuesta, "js/formato_rut.js")
         self.assertIsNotNone(finders.find("js/formato_rut.js"))
         self.assertNotContains(respuesta, 'name="destino"')
+        self.assertEqual(self.client.get("/static/js/formato_rut.js").status_code, 200)
+        self.assertEqual(self.client.get("/static/images/logo_fyag.png").status_code, 200)
 
     def test_login_respeta_el_destino_original_del_enlace(self):
         url = reverse("articulo_crear")
