@@ -74,38 +74,3 @@ def vista_bodega(request):
             .first()
         )
     return render(request, "bodega/bodega.html", contexto)
-<<<<<<< HEAD
-=======
-
-
-@login_required
-def vista_auditoria(request):
-    contexto = contexto_operativo(request.user)
-    modulo = contexto["modulos_operativos"].get("auditoria")
-    if modulo is None:
-        raise PermissionDenied
-    contexto.update(
-        modulo_actual=modulo,
-        titulo_panel=modulo["nombre"],
-        eventos=BitacoraAuditoria.objects.select_related("usuario").order_by(
-            "-fecha_hora", "-pk",
-        )[:20],
-    )
-    return render(request, "bodega/bodega.html", contexto)
-
-
-@login_required
-def vista_cardex(request):
-    contexto = contexto_operativo(request.user)
-    auditoria = contexto["modulos_operativos"].get("auditoria")
-    if auditoria is None:
-        raise PermissionDenied
-    movimientos = BitacoraAuditoria.objects.select_related("usuario").order_by("-fecha_hora", "-pk")
-    contexto.update(
-        modulo_actual=auditoria,
-        titulo_panel="Cardex de movimientos",
-        pagina=Paginator(movimientos, 25).get_page(request.GET.get("pagina")),
-        entidades_de_compra={"FacturaCompra", "DetalleFactura", "DetalleFacturaCompra"},
-    )
-    return render(request, "bodega/cardex.html", contexto)
->>>>>>> 65fe62c (feat(ui): refinar modo oscuro, impresion, efectos de panel y guias)
