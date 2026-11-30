@@ -77,18 +77,3 @@ class Empleado(models.Model):
 
     def __str__(self):
         return f"{self.nombres} {self.apellidos}"
-
-
-class Vacacion(models.Model):
-    empleado = models.ForeignKey(Empleado, related_name="vacaciones", on_delete=models.PROTECT)
-    desde = models.DateField()
-    hasta = models.DateField()
-
-    class Meta:
-        ordering = ("-desde", "-pk")
-        constraints = [
-            models.CheckConstraint(
-                condition=models.Q(hasta__gte=models.F("desde")),
-                name="rrhh_vacacion_fechas_validas",
-            ),
-        ]

@@ -37,12 +37,11 @@
     {# Catálogo se integra en Bodega; las demás opciones reflejan permisos comprobados en el servidor. #}
     <nav class="modulos-operativos" aria-label="Módulos operativos">
       <p class="modulos-etiqueta" aria-hidden="true">Módulos operativos</p>
-      {% for modulo in modulos_operativos.values %}
-        {% if modulo.clave != "catalogo" %}
-          <a href="{{ modulo.url }}" class="motion-safe:transition-colors motion-safe:duration-200 focus-visible:ring-2 focus-visible:ring-blue-300"{% if modulo.clave == modulo_actual.clave and not submodulo_activo %} aria-current="page"{% endif %}>
+      {% for modulo in menu_principal %}
+
+          <a href="{{ modulo.url }}" class="motion-safe:transition-colors motion-safe:duration-200 focus-visible:ring-2 focus-visible:ring-blue-300"{% if modulo.clave == modulo_actual.grupo %} aria-current="page"{% endif %}>
             <i class="fas {{ modulo.icono }}" aria-hidden="true"></i> {{ modulo.nombre }}
           </a>
-        {% endif %}
       {% endfor %}
       {% if perm.registrar_merma %}
         <a href="{% url 'uso_interno_crear' %}" class="motion-safe:transition-colors motion-safe:duration-200 focus-visible:ring-2 focus-visible:ring-blue-300"{% if submodulo_activo == "uso_interno" %} aria-current="page"{% endif %}>

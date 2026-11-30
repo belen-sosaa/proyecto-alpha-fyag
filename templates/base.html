@@ -417,10 +417,19 @@
           [&_:is(.panel,.despacho-panel,.precio):hover]:shadow-md
           motion-safe:[&_tbody_tr]:transition-colors motion-safe:[&_tbody_tr]:duration-200
           [&_tbody_tr:not(.fila-stock-critico):hover]:bg-slate-50">
-          {% if volver_url %}
+          {% if modulo_actual.grupo == "finanzas" and modulos_operativos.finanzas and request.path != modulos_operativos.finanzas.url %}
+            <a class="boton boton-secundario volver-modulo" href="{{ modulos_operativos.finanzas.url }}">Volver a Finanzas</a>
+          {% elif volver_url %}
             <a class="boton boton-secundario volver-modulo" href="{{ volver_url }}">Volver a {{ volver_nombre }}</a>
           {% elif modulo_actual and request.path != modulo_actual.url %}
             <a class="boton boton-secundario volver-modulo" href="{{ modulo_actual.url }}">Volver a {{ modulo_actual.nombre }}</a>
+          {% endif %}
+          {% if modulo_actual.subnavegacion %}
+            <nav aria-label="Secciones del módulo" class="subnavegacion-modulo">
+              {% for enlace in modulo_actual.subnavegacion %}
+                <a class="boton boton-secundario" href="{{ enlace.url }}"{% if request.path == enlace.url %} aria-current="page"{% endif %}>{{ enlace.nombre }}</a>
+              {% endfor %}
+            </nav>
           {% endif %}
           {% block content %}{% endblock %}
         </main>

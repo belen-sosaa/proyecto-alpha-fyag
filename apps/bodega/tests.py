@@ -142,11 +142,12 @@ class RolesTests(TestCase):
             with self.subTest(rol=rol):
                 self.client.force_login(self.usuarios[rol])
                 respuesta = self.client.get(reverse("bodega_web"))
-                self.assertNotContains(respuesta, 'id="existencias"')
+                if rol == ADMIN_TI:
+                    self.assertNotContains(respuesta, 'id="existencias"')
                 self.assertNotContains(respuesta, 'href="' + reverse("articulo_crear") + '"')
                 if rol == FINANZAS:
                     self.assertContains(respuesta, f'href="{reverse("finanzas")}"')
-                    self.assertContains(respuesta, f'href="{reverse("compras")}"')
+                    self.assertContains(self.client.get(reverse("finanzas")), f'href="{reverse("compras")}"')
                 else:
                     self.assertNotContains(respuesta, f'href="{reverse("finanzas")}"')
                     self.assertNotContains(respuesta, f'href="{reverse("catalogo_listar")}"')
@@ -164,7 +165,7 @@ class RolesTests(TestCase):
         )
 
         bodega = self.client.get(reverse("bodega_web"))
-        for ruta in ("bodega_web", "despachos", "catalogo_listar", "auditoria", "compras", "finanzas"):
+        for ruta in ("bodega_web", "despachos", "catalogo_listar", "finanzas"):
             self.assertContains(bodega, f'href="{reverse(ruta)}"')
         self.assertNotContains(bodega, "Evento de prueba")
         self.assertContains(self.client.get(reverse("auditoria")), "Evento de prueba")

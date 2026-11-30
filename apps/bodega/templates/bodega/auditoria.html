@@ -1,10 +1,9 @@
 {% load tz %}
+{% if perm.ver_conteos and not modulos_operativos.bodega %}
 <div class="acceso-panel flex flex-wrap gap-3">
-  <a class="boton" href="{% url 'cardex' %}">Ver Cardex de movimientos</a>
-  {% if perm.ver_conteos and not modulos_operativos.bodega %}
     <a class="boton" href="{% url 'conteos' %}">Ver conteos físicos</a>
-  {% endif %}
 </div>
+{% endif %}
 <section class="panel" aria-labelledby="eventos-recientes">
   <div class="panel-cabecera">
     <h2 id="eventos-recientes">Bitácora de auditoría</h2>

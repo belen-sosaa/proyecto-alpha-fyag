@@ -4,14 +4,11 @@ from django.contrib.auth.admin import UserAdmin
 
 from apps.bodega.models import BitacoraAuditoria
 
-from .models import Empleado, PerfilUsuario, Vacacion
+from .models import Empleado, PerfilUsuario
 
 
 admin.site.register(Empleado)
 admin.site.register(PerfilUsuario)
-admin.site.register(Vacacion)
-
-
 class UsuarioAdmin(UserAdmin):
     def save_related(self, request, form, formsets, change):
         usuario = form.instance

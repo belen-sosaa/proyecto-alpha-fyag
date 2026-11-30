@@ -137,7 +137,7 @@ def registrar_recepcion(request, despacho_id):
 
 
 # Quien despacha o firma recepciones puede consultar artículos; solo despachar autoriza el registro.
-@facultad_requerida("despachar", "firmar_recepcion")
+@facultad_requerida("despachar", "firmar_recepcion", "registrar_factura")
 @require_GET
 def articulo_por_codigo(request):
     # Busca un artículo para seleccionarlo en un despacho.

@@ -4,6 +4,11 @@
 {% block content %}
   <section class="ficha-operativa">
   <h2>{{ articulo }}</h2>
+  {% if perm.solicitar_reposicion %}
+    {% if articulo.es_stock_bajo or articulo.es_stock_critico %}
+      <a class="boton" href="{% url 'reposicion_crear' %}?articulo={{ articulo.pk }}">Solicitar reposición</a>
+    {% endif %}
+  {% endif %}
   <dl>
     <dt>Categoría</dt><dd>{{ articulo.categoria.nombre }}</dd>
     <dt>Bodega</dt><dd>{{ articulo.numero_bodega|default:"Sin asignar" }}</dd>

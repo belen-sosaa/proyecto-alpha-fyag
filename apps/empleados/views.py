@@ -32,8 +32,8 @@ from apps.compras.models import FacturaCompra
 from apps.despachos.models import Despacho
 from apps.empleados.contexto import MODULOS_DEL_PANEL, contexto_operativo
 from apps.empleados.decorators import facultad_requerida
-from apps.empleados.forms import AccesoRUTForm, EmpleadoForm, FotoPerfilForm, VacacionForm
-from apps.empleados.models import Empleado, PerfilUsuario, Vacacion, normalizar_rut
+from apps.empleados.forms import AccesoRUTForm, EmpleadoForm, FotoPerfilForm
+from apps.empleados.models import Empleado, PerfilUsuario, normalizar_rut
 from apps.empleados.roles import ADMIN_BODEGA
 
 
@@ -299,39 +299,21 @@ def detalle_empleado(request, pk):
 @never_cache
 @facultad_requerida("gestionar_empleados")
 @require_http_methods(["GET", "POST"])
+@transaction.atomic
 def editar_empleado(request, pk=None):
-    empleado = get_object_or_404(Empleado, pk=pk) if pk is not None else None
+    fichas = Empleado.objects.select_for_update() if request.method == "POST" else Empleado.objects
+    empleado = get_object_or_404(fichas, pk=pk) if pk is not None else None
     form = EmpleadoForm(request.POST if request.method == "POST" else None, instance=empleado)
     if request.method == "POST" and form.is_valid():
         try:
             with transaction.atomic():
                 empleado = form.save()
+                form.guardar_acceso(empleado)
         except IntegrityError:
-            if not Empleado.objects.exclude(pk=pk).filter(rut=form.instance.rut).exists():
-                raise
-            form.add_error("rut", "Ya existe una ficha con ese RUT.")
+            form.add_error("rut", "No se pudo guardar: ya existe una ficha o cuenta con ese RUT. Recarga la ficha e intenta nuevamente.")
         else:
             messages.success(request, "Ficha de empleado guardada.")
             return redirect("empleados:detalle", pk=empleado.pk)
     contexto = contexto_empleados(request.user, "Nuevo empleado" if pk is None else "Editar empleado")
-    contexto.update(form=form, volver=empleado)
-    return render(request, "empleados/empleados.html", contexto)
-
-
-@never_cache
-@facultad_requerida("gestionar_empleados")
-@require_http_methods(["GET", "POST"])
-def editar_vacacion(request, pk, vacacion_id=None):
-    empleado = get_object_or_404(Empleado, pk=pk)
-    vacacion = (
-        get_object_or_404(empleado.vacaciones, pk=vacacion_id)
-        if vacacion_id is not None else Vacacion(empleado=empleado)
-    )
-    form = VacacionForm(request.POST if request.method == "POST" else None, instance=vacacion)
-    if request.method == "POST" and form.is_valid():
-        form.save()
-        messages.success(request, "Período de vacaciones guardado.")
-        return redirect("empleados:detalle", pk=empleado.pk)
-    contexto = contexto_empleados(request.user, "Registrar vacaciones" if vacacion_id is None else "Editar vacaciones")
     contexto.update(form=form, volver=empleado)
     return render(request, "empleados/empleados.html", contexto)

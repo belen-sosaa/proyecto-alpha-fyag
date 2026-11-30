@@ -54,6 +54,31 @@ class ContactoEntidad(models.Model):
     telefono = models.CharField("teléfono", max_length=30, blank=True)
 
 
+class SolicitudReposicion(models.Model):
+    class Estado(models.TextChoices):
+        PENDIENTE = "PENDIENTE", "Pendiente de aprobación"
+        APROBADA = "APROBADA", "Aprobada"
+        RECHAZADA = "RECHAZADA", "Rechazada"
+
+    articulo = models.ForeignKey("bodega.Articulo", on_delete=models.PROTECT)
+    cantidad = models.PositiveIntegerField()
+    motivo = models.TextField(blank=True)
+    solicitante = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="reposiciones_solicitadas")
+    fecha = models.DateTimeField(auto_now_add=True)
+    estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.PENDIENTE)
+    responsable_decision = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="reposiciones_resueltas")
+    fecha_decision = models.DateTimeField(null=True, blank=True)
+    motivo_decision = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ("-fecha", "-pk")
+        constraints = [
+            models.CheckConstraint(condition=Q(cantidad__gt=0), name="reposicion_cantidad_positiva"),
+            models.UniqueConstraint(fields=["articulo"], condition=Q(estado="PENDIENTE"), name="reposicion_pendiente_unica"),
+            models.CheckConstraint(condition=Q(estado__in=["PENDIENTE", "APROBADA", "RECHAZADA"]), name="reposicion_estado_valido"),
+        ]
+
+
 class FacturaCompra(models.Model):
     class TipoDocumento(models.TextChoices):
         FACTURA = "FACTURA", "Factura"
