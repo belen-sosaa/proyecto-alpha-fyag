@@ -76,7 +76,7 @@
 
     <div class="inventario-herramientas">
       {% if perm.ingresar_articulo %}
-        <a class="boton" href="{% url 'catalogo_crear' %}">Crear insumo</a>
+        <a class="boton" href="{% url 'catalogo_crear' %}">Ingresar insumo</a>
       {% endif %}
       {% if mostrar_cardex %}<a class="boton boton-secundario" href="{% url 'cardex' %}">Ver movimientos del Cardex</a>{% endif %}
       {% if perm.ver_conteos %}<a class="boton boton-secundario" href="{% url 'conteos' %}">Conteos y discrepancias</a>{% endif %}

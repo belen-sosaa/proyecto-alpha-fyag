@@ -2,7 +2,7 @@ import logging
 
 from django import forms
 from django.contrib import messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import DatabaseError, transaction
 from django.db.models import F, Q
@@ -13,6 +13,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from apps.bodega.models import Articulo, BitacoraAuditoria
 from apps.empleados.contexto import contexto_operativo
 from apps.empleados.decorators import facultad_requerida
+from apps.empleados.roles import puede
 from .models import SolicitudReposicion
 
 
@@ -39,6 +40,8 @@ class DecisionReposicionForm(forms.Form):
 
 @transaction.atomic
 def crear_solicitud(usuario, datos):
+    if not puede(usuario, "solicitar_reposicion"):
+        raise PermissionDenied("Solo el administrador de bodega puede solicitar reposición.")
     articulo = Articulo.objects.select_for_update().get(pk=datos["articulo"].pk)
     if not articulo.activo or articulo.stock_fisico > max(articulo.stock_minimo, articulo.stock_critico):
         raise ValidationError("El artículo ya no está en stock mínimo o crítico.")

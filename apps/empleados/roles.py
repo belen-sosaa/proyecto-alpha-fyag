@@ -39,7 +39,7 @@ ACCESO = {
 }
 
 FACULTADES = {
-    "solicitar_reposicion": (BODEGUERO, ADMIN_BODEGA),
+    "solicitar_reposicion": (ADMIN_BODEGA,),
     "resolver_reposicion": (FINANZAS,),
     "regularizar_conteo": (ADMIN_BODEGA,),
     "corregir_movimiento": (ADMIN_BODEGA,),
@@ -116,7 +116,10 @@ def modulos_de(user):
 def permisos_de(user):
     # Devuelve el rol y sus facultades para las plantillas.
     rol = rol_principal(user)
-    return {"rol": rol, **{clave: rol == GERENTE or rol in roles for clave, roles in FACULTADES.items()}}
+    return {"rol": rol, **{
+        clave: rol in roles or (rol == GERENTE and clave != "solicitar_reposicion")
+        for clave, roles in FACULTADES.items()
+    }}
 
 
 def puede(user, facultad):

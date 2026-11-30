@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
@@ -9,6 +10,7 @@ from django.urls import reverse
 from apps.bodega.models import Articulo, BitacoraAuditoria, Categoria
 from apps.empleados.roles import ADMIN_BODEGA, BODEGUERO, FINANZAS, GERENTE, AUDITOR, RRHH, SUPERVISOR, ADMIN_TI
 from .models import SolicitudReposicion
+from .reposicion import crear_solicitud
 
 
 class ReposicionTests(TestCase):
@@ -26,7 +28,7 @@ class ReposicionTests(TestCase):
         )
 
     def crear(self):
-        self.client.force_login(self.usuarios[BODEGUERO])
+        self.client.force_login(self.usuarios[ADMIN_BODEGA])
         return self.client.post(reverse("reposicion_crear"), {"articulo": self.articulo.pk, "cantidad": 12, "motivo": "Reponer bodega"})
 
     def test_flujo_completo_aprobacion_y_doble_envio(self):
@@ -67,7 +69,7 @@ class ReposicionTests(TestCase):
         for rol, usuario in self.usuarios.items():
             with self.subTest(rol=rol):
                 self.client.force_login(usuario)
-                solicita = rol in (ADMIN_BODEGA, BODEGUERO, GERENTE)
+                solicita = rol == ADMIN_BODEGA
                 resuelve = rol in (FINANZAS, GERENTE)
                 self.assertEqual(self.client.get(reverse("reposicion_crear")).status_code, 200 if solicita else 403)
                 self.assertEqual(self.client.get(reverse("reposicion_resolver", args=[solicitud.pk])).status_code, 200 if resuelve else 403)
@@ -78,9 +80,16 @@ class ReposicionTests(TestCase):
                     self.assertContains(inicio, enlace)
                 else:
                     self.assertNotContains(inicio, enlace)
+                    cantidad_anterior = SolicitudReposicion.objects.count()
+                    self.assertEqual(self.client.post(reverse("reposicion_crear"), {
+                        "articulo": self.articulo.pk, "cantidad": 12,
+                    }).status_code, 403)
+                    with self.assertRaises(PermissionDenied):
+                        crear_solicitud(usuario, {"articulo": self.articulo, "cantidad": 12, "motivo": ""})
+                    self.assertEqual(SolicitudReposicion.objects.count(), cantidad_anterior)
 
     def test_stock_normal_y_cantidad_invalida_no_crean_solicitud(self):
-        self.client.force_login(self.usuarios[BODEGUERO])
+        self.client.force_login(self.usuarios[ADMIN_BODEGA])
         url = reverse("reposicion_crear")
         self.assertEqual(self.client.post(url, {"articulo": self.articulo.pk, "cantidad": 0}).status_code, 200)
         Articulo.objects.filter(pk=self.articulo.pk).update(stock_fisico=100)

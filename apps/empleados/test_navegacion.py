@@ -11,7 +11,7 @@ class NavegacionAgrupadaTests(TestCase):
         casos = {
             GERENTE: ({"inicio", "bodega", "finanzas", "administracion", "reportes"}, 3, 5),
             ADMIN_BODEGA: ({"inicio", "bodega", "finanzas", "reportes"}, 3, 4),
-            BODEGUERO: ({"inicio", "bodega", "finanzas", "reportes"}, 3, 2),
+            BODEGUERO: ({"inicio", "bodega", "finanzas", "reportes"}, 3, 1),
             FINANZAS: ({"inicio", "bodega", "finanzas", "reportes"}, 2, 5),
             SUPERVISOR: ({"inicio", "bodega"}, 1, 0),
             AUDITOR: ({"inicio", "bodega", "finanzas", "reportes"}, 2, 1),

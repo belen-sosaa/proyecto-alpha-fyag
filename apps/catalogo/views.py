@@ -171,13 +171,13 @@ def articulo_crear(request):
             messages.success(request, "Insumo creado correctamente.")
             return redirect("bodega_web")
     return render(request, "catalogo/articulo_form.html", {
-        **contexto_catalogo(request.user, "Nuevo insumo"), "form": form,
+        **contexto_catalogo(request.user, "Ingresar insumo"), "form": form,
     })
 
 
 @facultad_requerida("ingresar_articulo")
 def catalogo_crear(request):
-    contexto = contexto_catalogo(request.user, "Crear insumo")
+    contexto = contexto_catalogo(request.user, "Ingresar insumo")
     form = ArticuloCatalogoForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
         try:
