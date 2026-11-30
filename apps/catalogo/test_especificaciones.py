@@ -1,5 +1,5 @@
 import json
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.contrib.auth.models import Group, User
 from django.test import TestCase
@@ -107,6 +107,25 @@ class EspecificacionesMongoCatalogoTests(TestCase):
             ).exists()
         )
 
+    def test_especificaciones_pueden_crearse_y_actualizarse_con_id_relacional(self):
+        coleccion = Mock()
+        with patch("apps.catalogo.especificaciones.obtener_base") as mock_base:
+            mock_base.return_value.__getitem__.return_value = coleccion
+            from apps.catalogo.especificaciones import guardar_especificaciones
+
+            primera = {"marca": "Danfoss", "modelo": "A1"}
+            segunda = {"marca": "Danfoss", "modelo": "A2"}
+            guardar_especificaciones(self.articulo.pk, primera)
+            guardar_especificaciones(self.articulo.pk, segunda)
+
+        self.assertEqual(coleccion.update_one.call_count, 2)
+        for llamada, caracteristicas in zip(coleccion.update_one.call_args_list, (primera, segunda)):
+            filtro, cambios = llamada.args
+            self.assertEqual(filtro, {"_id": self.articulo.pk})
+            self.assertTrue(llamada.kwargs["upsert"])
+            self.assertEqual(cambios["$set"]["id_articulo"], self.articulo.pk)
+            self.assertEqual(cambios["$set"]["caracteristicas"], caracteristicas)
+
     def test_tolerancia_a_fallos_mongodb_en_detalle_y_edicion(self):
         url_detalle = reverse("articulo_detalle", args=[self.articulo.pk])
         url_editar = reverse("catalogo_editar", args=[self.articulo.pk])
@@ -129,4 +148,5 @@ class EspecificacionesMongoCatalogoTests(TestCase):
 
         self.assertEqual(resp_editar.status_code, 200)
         self.assertContains(resp_editar, self.articulo.descripcion)
+        self.assertContains(resp_editar, "No se pudieron cargar las especificaciones técnicas desde MongoDB.")
         self.assertIsNone(resp_editar.context["form"].initial.get("especificaciones"))

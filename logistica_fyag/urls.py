@@ -36,6 +36,7 @@ from apps.bodega.views import vista_auditoria
 from apps.bodega.regularizacion import aprobar_discrepancia, detalle_movimiento
 from apps.compras.reposicion import solicitudes_reposicion, nueva_reposicion, resolver_reposicion
 from apps.compras.entidades import gestionar_entidades
+from apps.reportes.views import reporte_cardex
 from apps.compras.views import (
     confirmar_ingreso,
     consultar_ultimos_precios,
@@ -92,7 +93,7 @@ urlpatterns = [
     path('operaciones/', RedirectView.as_view(pattern_name='inicio', query_string=True)),
     path('bodega/', vista_panel_operativo, name='bodega_web'),
     path('bodega/inventario/', RedirectView.as_view(pattern_name='catalogo_listar', query_string=True), name='inventario'),
-    path('bodega/cardex/', RedirectView.as_view(pattern_name='reportes:cardex', query_string=True), name='cardex'),
+    path('bodega/cardex/', reporte_cardex, name='cardex'),
     path('bodega/conteos/', vista_conteos, name='conteos'),
     path('bodega/conteos/nuevo/', nuevo_conteo, name='nuevo_conteo'),
     path('bodega/conteos/<int:conteo_id>/', vista_discrepancias, name='discrepancias_conteo'),
@@ -137,11 +138,13 @@ urlpatterns = [
     path('despachos/<int:despacho_id>/recepcion/', registrar_recepcion, name='registrar_recepcion'),
     path('mobile/', RedirectView.as_view(pattern_name='despachos', query_string=True), name='bodega_mobile'),
     path('obras/buscar/', obras_buscar, name="obras_buscar"),
+    path('despacho/api/obras/', obras_buscar, name="api_obras_buscar"),
     path('obras/', gestionar_obras, name='obras'),
     path('obras/nueva/', gestionar_obras, {'nueva': True}, name='obra_crear'),
     path('obras/<int:pk>/', gestionar_obras, name='obra_editar'),
     path('despacho/procesar/', procesar_despacho, name='procesar_despacho'),
     path('api/proveedores/', listar_proveedores, name='listar_proveedores'),
+    path('despacho/api/articulo-codigo/', articulo_por_codigo, name='api_articulo_por_codigo'),
     path('api/articulos/<int:articulo_id>/ultimos-precios/', consultar_ultimos_precios, name='api_ultimos_precios'),
     path('api/facturas/', registrar_factura, name='registrar_factura'),
     path('api/ingresos/', confirmar_ingreso, name='confirmar_ingreso'),

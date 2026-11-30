@@ -9,8 +9,8 @@ from django.test import TestCase
 from django.urls import reverse
 
 from apps.empleados.roles import ADMIN_BODEGA, BODEGUERO, FINANZAS, GERENTE, AUDITOR
-from .conteos import _guardar_conteo
-from .egresos import StockInsuficiente, _guardar_ajuste
+from .views import _guardar_conteo
+from .views import StockInsuficiente, _guardar_ajuste
 from .models import Articulo, BitacoraAuditoria, Categoria, MovimientoCardex, Obra, RegularizacionConteo, CorreccionMovimiento
 from .regularizacion import regularizar_detalle, corregir_movimiento
 

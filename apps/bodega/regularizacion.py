@@ -12,7 +12,7 @@ from django.views.decorators.http import require_http_methods
 from apps.empleados.contexto import contexto_operativo
 from apps.empleados.decorators import facultad_requerida
 from apps.empleados.roles import puede
-from .egresos import MAX_STOCK, StockInsuficiente, _guardar_ajuste
+from .views import MAX_STOCK, StockInsuficiente, _guardar_ajuste
 from .models import (
     Articulo, BitacoraAuditoria, ConteoInventario, CorreccionMovimiento,
     DetalleConteoInventario, MovimientoCardex, Obra, RegularizacionConteo,

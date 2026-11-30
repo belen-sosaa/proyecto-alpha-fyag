@@ -34,6 +34,9 @@
   <section class="ficha-operativa{% if not form and not articulo %} catalogo-panel{% endif %}">
   {% if form %}
 
+    {% if especificaciones_no_disponibles %}
+      <p role="status">No se pudieron cargar las especificaciones técnicas desde MongoDB. Puedes reintentarlo más tarde.</p>
+    {% endif %}
     <form method="post" class="formulario-centrado">
       {% csrf_token %}
       {% if alta_articulo %}

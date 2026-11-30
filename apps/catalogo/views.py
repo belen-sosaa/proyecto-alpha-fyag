@@ -205,6 +205,7 @@ def catalogo_crear(request):
 @facultad_requerida("editar_articulo")
 def catalogo_editar(request, pk):
     contexto = contexto_catalogo(request.user, "Editar insumo")
+    especificaciones_error = False
     if request.method == "POST":
         form = None
         try:
@@ -235,11 +236,12 @@ def catalogo_editar(request, pk):
                 )
     else:
         articulo = get_object_or_404(Articulo, pk=pk)
-        especificaciones, _ = _leer_especificaciones(articulo)
+        especificaciones, especificaciones_error = _leer_especificaciones(articulo)
         initial = {"especificaciones": especificaciones} if especificaciones else None
         form = ArticuloCatalogoForm(instance=articulo, initial=initial)
     return render(request, "catalogo/catalogo.html", {
         **contexto, "form": form,
+        "especificaciones_no_disponibles": especificaciones_error,
     })
 
 
