@@ -16,11 +16,10 @@ from apps.bodega.models import (
     DetalleConteoInventario,
     MovimientoCardex,
     Obra,
-    PerfilUsuario,
-    normalizar_rut,
 )
 from apps.compras.models import DetalleFactura, EntidadComercial, FacturaCompra
-from apps.cuentas.roles import (
+from apps.empleados.models import PerfilUsuario, normalizar_rut
+from apps.empleados.roles import (
     ADMIN_BODEGA,
     AUDITOR,
     BODEGUERO,
@@ -71,7 +70,6 @@ OBRAS = (
 
 
 def rut_con_digito_verificador(numero):
-    # Calcula el dígito verificador y da formato a un RUT de los datos de demostración.
     digitos = str(numero)
     suma = sum(
         int(digito) * (indice % 6 + 2)
@@ -82,7 +80,6 @@ def rut_con_digito_verificador(numero):
 
 
 def codigo_ean13(numero):
-    # Agrega el dígito de control a un código de barras EAN-13 de prueba.
     base = f"780{numero:09d}"
     suma = sum(
         int(digito) * (3 if indice % 2 else 1)
@@ -92,8 +89,6 @@ def codigo_ean13(numero):
 
 
 def rut_es_productivo(database):
-    # Revisa el ambiente y los datos de conexión para identificar una configuración que parece de
-    # producción.
     ambiente = str(
         os.environ.get("ENVIRONMENT", getattr(settings, "ENVIRONMENT", ""))
     ).strip().lower()
@@ -106,13 +101,11 @@ def rut_es_productivo(database):
 
 class Carga:
     def __init__(self):
-        # Inicia los contadores para saber qué registros creó, actualizó u omitió la carga.
         self.creados = 0
         self.actualizados = 0
         self.omitidos = 0
 
     def reconciliar(self, modelo, lookup, defaults):
-        # Crea el registro si falta y actualiza solo los campos que cambiaron si ya existe.
         objeto = modelo.objects.filter(**lookup).first()
         if objeto is None:
             self.creados += 1
@@ -131,8 +124,6 @@ class Carga:
         return objeto, False
 
     def inmutable(self, modelo, lookup, defaults, compare_fields=None):
-        # Reutiliza un registro histórico si coincide con los datos esperados. Si hay diferencias,
-        # detiene la carga.
         objeto = modelo.objects.filter(**lookup).first()
         if objeto is not None:
             campos = compare_fields or defaults.keys()
@@ -150,7 +141,6 @@ class Carga:
         return objeto
 
     def total(self):
-        # Resume cuántos registros se crearon, actualizaron u omitieron.
         return (
             f"creados: {self.creados}, actualizados: {self.actualizados}, "
             f"omitidos: {self.omitidos}"
@@ -161,7 +151,6 @@ class Command(BaseCommand):
     help = "Carga datos operativos realistas e idempotentes para staging."
 
     def add_arguments(self, parser):
-        # Define las opciones que acepta el comando al ejecutarse desde la terminal.
         parser.add_argument(
             "--force",
             action="store_true",
@@ -169,8 +158,6 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        # Valida el entorno antes de cargar los datos y ejecuta la carga dentro de una sola
-        # transacción.
         database = settings.DATABASES["default"]
         ambiente = str(
             os.environ.get("ENVIRONMENT", getattr(settings, "ENVIRONMENT", "local"))
@@ -204,7 +191,6 @@ class Command(BaseCommand):
         ))
 
     def _usuarios(self, carga):
-        # Prepara las cuentas de demostración y los roles con los que se probarán los módulos.
         user_model = get_user_model()
         users = {}
         gerente = None
@@ -274,7 +260,6 @@ class Command(BaseCommand):
         return users
 
     def _categorias(self, carga):
-        # Prepara las categorías que se necesitan antes de crear los insumos de prueba.
         categorias = {}
         for nombre in CATEGORIAS:
             categoria, _ = carga.reconciliar(Categoria, {"nombre": nombre}, {})
@@ -282,7 +267,6 @@ class Command(BaseCommand):
         return categorias
 
     def _entidades(self, carga):
-        # Prepara los clientes y proveedores que usarán las obras y documentos de demostración.
         entidades = {}
         for numero, nombre, tipo, contacto in ENTIDADES:
             rut = rut_con_digito_verificador(numero)
@@ -299,8 +283,6 @@ class Command(BaseCommand):
         return entidades
 
     def _obras(self, carga, entidades):
-        # Carga las obras de prueba con sus presupuestos y las vincula a los clientes
-        # correspondientes.
         obras = {}
         for nombre, rut_cliente, presupuesto in OBRAS:
             obra, _ = carga.reconciliar(
@@ -316,7 +298,6 @@ class Command(BaseCommand):
         return obras
 
     def _articulos(self, carga, categorias):
-        # Prepara los insumos de demostración con códigos, categorías y datos de existencias.
         articulos = {}
         for index, (sku, descripcion, categoria_index, stock, minimo, critico, precio) in enumerate(
             ARTICULOS, start=1,
@@ -339,8 +320,6 @@ class Command(BaseCommand):
         return articulos
 
     def _facturas(self, carga, users, entidades, articulos):
-        # Crea los documentos de compra de prueba y las líneas de artículos que se asociarán a sus
-        # ingresos.
         definitions = (
             {
                 "folio": "STG-FACT-001",
@@ -436,7 +415,6 @@ class Command(BaseCommand):
         return facturas
 
     def _movimientos_ingreso(self, carga, users, facturas, articulos):
-        # Registra entradas de material de ejemplo para que el Cardex muestre cómo llegó a bodega.
         for folio in ("STG-FACT-001", "STG-FACT-002", "STG-NC-001"):
             factura = facturas[folio]
             for detalle in factura.detalles.select_related("articulo"):
@@ -471,8 +449,6 @@ class Command(BaseCommand):
                 )
 
     def _egresos(self, carga, users, entidades, obras, articulos):
-        # Prepara despachos y otros movimientos de salida para que los reportes tengan ejemplos de
-        # consulta.
         specs = (
             {
                 "ref": "STAGING:DESPACHO-PENDIENTE",
@@ -564,7 +540,6 @@ class Command(BaseCommand):
         return result
 
     def _recepciones(self, carga, users, despachos):
-        # Vincula recepciones de ejemplo a los despachos preparados por la carga.
         despacho = despachos["STAGING:DESPACHO-FIRMADO"]
         firma = [[[28, 80], [45, 52], [70, 55]], [[95, 100], [180, 100]]]
         recepcion, creada = RecepcionDespacho.objects.get_or_create(
@@ -598,7 +573,6 @@ class Command(BaseCommand):
         )
 
     def _conteo(self, carga, users, articulos):
-        # Carga un conteo de ejemplo para consultar el saldo registrado y las discrepancias.
         observacion = "Conteo físico de demostración staging FYAG."
         conteo = ConteoInventario.objects.filter(observacion=observacion).first()
         if conteo is None:

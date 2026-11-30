@@ -9,7 +9,7 @@ from django.urls import reverse
 from openpyxl import load_workbook
 from pypdf import PdfReader
 
-from apps.cuentas.roles import AUDITOR, BODEGUERO
+from apps.empleados.roles import AUDITOR, BODEGUERO
 from .models import Articulo, BitacoraAuditoria, Categoria, ConteoInventario, DetalleConteoInventario, MovimientoCardex
 
 
@@ -125,3 +125,10 @@ class ConteosInventarioTests(TestCase):
                 DetalleConteoInventario.objects.create(
                     conteo=conteo, articulo=articulo, stock_sistema=10, stock_fisico=stock,
                 )
+
+def test_conteo_inventario_str(self):
+    conteo = ConteoInventario(usuario=get_user_model().objects.create_user(username="usuario"))
+    self.assertEqual(str(conteo), f"Conteo de {conteo.usuario} el {conteo.fecha.strftime('%d/%m/%Y %H:%M:%S')}")
+
+    
+                    

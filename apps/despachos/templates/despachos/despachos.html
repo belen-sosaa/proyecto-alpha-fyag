@@ -1,7 +1,6 @@
 <section class="despacho-panel" aria-labelledby="nuevo-despacho">
   <div class="despacho-formulario-cabecera">
     <h2 id="nuevo-despacho"><i class="fas fa-truck-fast" aria-hidden="true"></i> Nuevo despacho</h2>
-    {% if perm.gestionar_obras %}<a class="boton boton-secundario" href="{% url 'obras' %}">Ver obras</a>{% endif %}
     <button type="button" class="boton" data-abrir-lector
             aria-haspopup="dialog" aria-controls="lector-codigo">
       <i class="fas fa-qrcode" aria-hidden="true"></i> Escanear artículo
@@ -15,7 +14,7 @@
       <select id="input-articulo" name="articulo" required>
         <option value="">Selecciona un artículo</option>
         {% for articulo in articulos %}
-          <option value="{{ articulo.pk }}">{{ articulo.sku }} · {{ articulo.descripcion }} ({{ articulo.stock_fisico }} disponibles)</option>
+          <option value="{{ articulo.pk }}">{{ articulo.sku }} · {{ articulo.descripcion }} ({{ articulo.stock_disponible }} disponibles)</option>
         {% endfor %}
       </select>
       <p id="articulo-escaneado" class="despacho-ayuda" role="status"></p>

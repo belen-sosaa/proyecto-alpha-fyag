@@ -10,8 +10,6 @@ logger = logging.getLogger(__name__)
 
 
 def documento_cardex(movimiento, **referencias):
-    # Arma el documento de MongoDB usando el mismo identificador que tiene el movimiento en
-    # PostgreSQL.
     return {
         "_id": str(movimiento.pk),
         "movimiento_id": movimiento.pk,
@@ -29,8 +27,6 @@ def documento_cardex(movimiento, **referencias):
 
 
 def guardar_respaldo_cardex(documentos):
-    # Guarda una copia de cada movimiento confirmado. Si el documento ya existe, conserva su
-    # contenido.
     if not documentos:
         return
     operaciones = [

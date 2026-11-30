@@ -6,7 +6,6 @@ from django.db import migrations, models
 
 
 def crear_tabla_si_falta(apps, schema_editor):
-    # Crea la tabla de perfiles solo en las bases que todavía no la tienen.
     perfil = apps.get_model('bodega', 'PerfilUsuario')
     if perfil._meta.db_table not in schema_editor.connection.introspection.table_names():
         schema_editor.create_model(perfil)

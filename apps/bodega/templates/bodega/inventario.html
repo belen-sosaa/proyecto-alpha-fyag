@@ -7,7 +7,10 @@
         <th>Descripción</th>
         <th>Categoría</th>
         <th>Unidad</th>
-        <th class="columna-stock">Stock</th>
+        <th>Bodega / sector</th>
+        <th class="columna-stock">Stock físico</th>
+        <th class="columna-stock">Comprometido</th>
+        <th class="columna-stock">Disponible</th>
         <th>Estado</th>
         <th class="inventario-acciones">Acciones</th>
       </tr>
@@ -21,11 +24,15 @@
           <td>{{ articulo.descripcion }}</td>
           <td>{{ articulo.categoria.nombre }}</td>
           <td>{{ articulo.unidad_medida }}</td>
+          <td>{{ articulo.numero_bodega|default:"—" }}{% if articulo.sector_bodega %} / {{ articulo.sector_bodega }}{% endif %}</td>
           <td class="columna-stock">{{ articulo.stock_fisico }}</td>
+          <td class="columna-stock">{{ articulo.stock_comprometido }}</td>
+          <td class="columna-stock">{{ articulo.stock_disponible }}</td>
           <td>
             <span class="estado-stock{% if articulo.es_stock_critico %} estado-stock-critico{% elif articulo.es_stock_bajo %} estado-stock-bajo{% endif %}">
               {{ articulo.estado }}{% if articulo.es_stock_bajo %} · Reponer{% endif %}
             </span>
+            {% if not articulo.activo %}<span>Inactivo</span>{% endif %}
           </td>
           <td class="inventario-acciones">
             <a class="boton boton-secundario" href="{% url 'articulo_detalle' articulo.pk %}">Ver detalle</a>
@@ -41,6 +48,16 @@
             {% endif %}
 
             {% if perm.eliminar_articulo %}
+              <form method="post" action="{% url 'catalogo_cambiar_estado' articulo.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="activo" value="{% if articulo.activo %}0{% else %}1{% endif %}">
+                <button class="boton boton-secundario" type="submit">
+                  {% if articulo.activo %}Desactivar{% else %}Reactivar{% endif %}
+                </button>
+              </form>
+            {% endif %}
+
+            {% if perm.eliminar_articulo %}
               <a class="boton boton-peligro" href="{% url 'catalogo_eliminar' articulo.pk %}">
                 Eliminar
               </a>
@@ -49,7 +66,7 @@
         </tr>
       {% empty %}
         <tr>
-          <td colspan="8">No se encontraron insumos.</td>
+          <td colspan="11">No se encontraron insumos.</td>
         </tr>
       {% endfor %}
     </tbody>

@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from apps.bodega.models import Articulo, MovimientoCardex
 from apps.compras.models import DetalleFactura, FacturaCompra
-from apps.cuentas.roles import permisos_de
+from apps.empleados.roles import permisos_de
 
 
 CENT = Decimal("0.01")
@@ -18,8 +18,6 @@ CARDEX_COLUMNAS = (
 
 
 def movimientos_cardex(filtros):
-    # Busca los movimientos que cumplen los filtros y trae sus datos relacionados para armar el
-    # historial.
     movimientos = MovimientoCardex.objects.select_related(
         "articulo", "obra", "usuario", "proveedor",
     ).order_by("-fecha_hora", "-pk")
@@ -43,7 +41,6 @@ def movimientos_cardex(filtros):
 
 
 def filas_cardex(movimientos):
-    # Convierte cada movimiento en una fila con el orden de columnas del reporte.
     for movimiento in movimientos:
         yield (
             timezone.localtime(movimiento.fecha_hora).strftime("%d/%m/%Y %H:%M"),
@@ -51,14 +48,13 @@ def filas_cardex(movimientos):
             movimiento.obra.nombre if movimiento.obra else "",
             movimiento.usuario.get_full_name() or movimiento.usuario.get_username(),
             str(movimiento.proveedor) if movimiento.proveedor else "",
-            movimiento.cantidad, movimiento.stock_resultante, movimiento.articulo.estado,
+            movimiento.cantidad, movimiento.stock_resultante, movimiento.articulo.stock_fisico,
             movimiento.documento_referencia, movimiento.justificacion or "",
         )
 
 
 class ReportQueryService:
     def __init__(self, request):
-        # Guarda los parámetros de la consulta y calcula si el usuario puede ver costos.
         self.request = request
         self.params = request.GET
         self.filters = {}
@@ -68,7 +64,6 @@ class ReportQueryService:
         )
 
     def get(self, report_type, form):
-        # Valida los filtros y llama a la consulta que corresponde al tipo de reporte solicitado.
         bound = form(self.params)
         valid = bound.is_valid()
         cleaned = bound.cleaned_data if valid else {}
@@ -79,8 +74,6 @@ class ReportQueryService:
         return self._inventario(cleaned, bound, valid)
 
     def _filters_ingresos(self, cleaned):
-        # Prepara los filtros de fecha, proveedor, artículo y documento que entiende la consulta de
-        # ingresos.
         return {
             "fecha_desde": cleaned.get("fecha_desde"),
             "fecha_hasta": cleaned.get("fecha_hasta"),
@@ -91,7 +84,6 @@ class ReportQueryService:
         }
 
     def _filters_egresos(self, cleaned):
-        # Prepara los filtros de fecha, tipo de salida, obra, proveedor y artículo.
         return {
             "fecha_desde": cleaned.get("fecha_desde"),
             "fecha_hasta": cleaned.get("fecha_hasta"),
@@ -102,7 +94,6 @@ class ReportQueryService:
         }
 
     def _filters_inventario(self, cleaned):
-        # Prepara los filtros por categoría, estado de existencias y texto de búsqueda.
         return {
             "categoria": cleaned.get("categoria"),
             "estado_stock": cleaned.get("estado_stock"),
@@ -110,8 +101,6 @@ class ReportQueryService:
         }
 
     def _ingresos(self, cleaned, form, valid):
-        # Combina las líneas de documentos de compra con los ajustes de entrada y calcula las sumas
-        # del reporte.
         if not valid:
             return {
                 "queryset": None,
@@ -157,17 +146,18 @@ class ReportQueryService:
                 ).distinct()
 
             for factura in qs:
-                for detalle in factura.detalles.all():
-                    neto = (
-                        detalle.cantidad * detalle.costo_unitario_neto_final
-                    ).quantize(CENT, rounding=ROUND_HALF_UP)
-                    if factura.subtotal_neto:
-                        proporcion = (
-                            neto / factura.subtotal_neto
-                        )
-                        iva = (factura.iva * proporcion).quantize(CENT, rounding=ROUND_HALF_UP)
-                    else:
-                        iva = Decimal("0.00")
+                detalles = list(factura.detalles.all())
+                netos_linea = []
+                for detalle in detalles:
+                    neto = detalle.neto_linea_final
+                    if neto is None:
+                        neto = detalle.cantidad * detalle.costo_unitario_neto_final
+                    netos_linea.append(neto.quantize(CENT, rounding=ROUND_HALF_UP))
+                ivas_linea = (
+                    FacturaCompra._prorratear_importe(factura.iva, netos_linea)
+                    if factura.subtotal_neto else [Decimal("0.00") for _ in detalles]
+                )
+                for detalle, neto, iva in zip(detalles, netos_linea, ivas_linea):
                     signed_quantity = detalle.cantidad
                     if factura.tipo_documento == FacturaCompra.TipoDocumento.NOTA_CREDITO:
                         signed_quantity = -detalle.cantidad
@@ -192,10 +182,7 @@ class ReportQueryService:
             if not estado or estado == "CONFIRMADO":
                 qs = MovimientoCardex.objects.select_related(
                     "articulo", "articulo__categoria", "usuario", "obra", "proveedor",
-                ).filter(
-                    Q(variacion_stock__gt=0) | Q(variacion_stock__isnull=True),
-                    tipo=MovimientoCardex.Tipo.AJUSTE,
-                ).order_by("-fecha_hora", "-pk")
+                ).filter(tipo=MovimientoCardex.Tipo.AJUSTE).order_by("-fecha_hora", "-pk")
                 if filters.get("fecha_desde"):
                     qs = qs.filter(fecha_hora__date__gte=filters["fecha_desde"])
                 if filters.get("fecha_hasta"):
@@ -242,8 +229,6 @@ class ReportQueryService:
         }
 
     def _egresos(self, cleaned, form, valid):
-        # Incluye solo la parte de salida de los cambios y ajustes con signo, y suma las cantidades
-        # por tipo de movimiento.
         if not valid:
             return {
                 "queryset": None,
@@ -259,14 +244,12 @@ class ReportQueryService:
         qs = MovimientoCardex.objects.select_related(
             "articulo", "articulo__categoria", "usuario", "obra", "proveedor",
         ).filter(
-            Q(tipo__in=(
+            tipo__in=(
                 MovimientoCardex.Tipo.DESPACHO,
                 MovimientoCardex.Tipo.MERMA,
                 MovimientoCardex.Tipo.DEVOLUCION,
                 MovimientoCardex.Tipo.REVERSA,
                 MovimientoCardex.Tipo.USO_INTERNO,
-            )) | Q(
-                tipo__in=(MovimientoCardex.Tipo.CAMBIO, MovimientoCardex.Tipo.AJUSTE), variacion_stock__lt=0,
             )
         ).order_by("-fecha_hora", "-pk")
         if filters.get("fecha_desde"):
@@ -292,7 +275,7 @@ class ReportQueryService:
             destination = (
                 movimiento.obra.nombre if movimiento.obra
                 else movimiento.proveedor.razon_social if movimiento.proveedor
-                else movimiento.destino or "—"
+                else "—"
             )
             rows.append({
                 "fecha": movimiento.fecha_hora,
@@ -323,8 +306,6 @@ class ReportQueryService:
         }
 
     def _inventario(self, cleaned, form, valid):
-        # Calcula el estado de cada insumo a partir del saldo actual y calcula su valorización con
-        # el precio de lista.
         if not valid:
             return {
                 "queryset": None,
@@ -376,7 +357,12 @@ class ReportQueryService:
             else:
                 estado_label = "normal"
                 estado_display = "Normal"
-            price = articulo.precio_lista or Decimal("0.00")
+            price = (
+                articulo.costo_promedio
+                or articulo.ultimo_costo_compra
+                or articulo.precio_lista
+                or Decimal("0.00")
+            )
             value = (Decimal(articulo.stock_fisico) * price).quantize(CENT)
             rows.append({
                 "sku": articulo.sku,

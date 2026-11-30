@@ -1,21 +1,46 @@
+import logging
+
 from django.contrib import messages
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
 from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404, redirect, render
+from django.http import JsonResponse
+from django.urls import reverse
+from django.views.decorators.http import require_GET, require_POST
 from pymongo.errors import PyMongoError
 
-from apps.bodega.models import Articulo, BitacoraAuditoria, Categoria
-from apps.bodega.views import contexto_operativo
-from apps.catalogo.especificaciones import guardar_especificaciones
+from apps.bodega.models import Articulo, BitacoraAuditoria, Categoria, MovimientoCardex
+from apps.empleados.contexto import contexto_operativo
+from apps.catalogo.consultas import filtrar_insumos
+from apps.catalogo.especificaciones import guardar_especificaciones, obtener_especificaciones
 from apps.catalogo.forms import ArticuloCatalogoForm, ArticuloForm
 from apps.compras.views import ultimas_compras
-from apps.cuentas.decorators import facultad_requerida
+from apps.empleados.decorators import facultad_requerida
 from apps.despachos.models import Despacho
 
 
+logger = logging.getLogger(__name__)
+
+
+def _leer_especificaciones(articulo):
+    try:
+        documento = obtener_especificaciones(articulo.pk)
+    except (PyMongoError, ValueError):
+        logger.warning(
+            "No se pudieron consultar las especificaciones en MongoDB para el artículo %s.",
+            articulo.pk,
+            exc_info=True,
+        )
+        return None, True
+    if isinstance(documento, dict):
+        caracteristicas = documento.get("caracteristicas")
+        if isinstance(caracteristicas, dict) and caracteristicas:
+            return caracteristicas, False
+    return None, False
+
+
 def contexto_catalogo(usuario, titulo="Catálogo de insumos"):
-    # Marca el Catálogo como sección activa y prepara el título de la pantalla.
     contexto = contexto_operativo(usuario)
     contexto.update(modulo_actual=contexto["modulos_operativos"]["catalogo"], titulo_panel=titulo)
     return contexto
@@ -30,15 +55,17 @@ def datos_articulo(articulo):
         "categoria": articulo.categoria_id,
         "unidad_medida": articulo.unidad_medida,
         "ubicacion_fisica": articulo.ubicacion_fisica,
+        "numero_bodega": articulo.numero_bodega,
+        "sector_bodega": articulo.sector_bodega,
         "stock_fisico": articulo.stock_fisico,
+        "stock_comprometido": articulo.stock_comprometido,
+        "stock_disponible": articulo.stock_disponible,
         "stock_minimo": articulo.stock_minimo,
         "stock_critico": articulo.stock_critico,
     }
 
 
 def _finalizar_guardado_catalogo(request, articulo, datos, mensaje):
-    # Intenta guardar la ficha técnica después del alta o la edición. Si MongoDB falla, conserva el
-    # artículo y avisa dónde reintentar.
     try:
         if datos:
             identificador = guardar_especificaciones(articulo.pk, datos)
@@ -59,23 +86,12 @@ def _finalizar_guardado_catalogo(request, articulo, datos, mensaje):
 
 @facultad_requerida("ver_catalogo")
 def catalogo_listar(request):
-    # Busca artículos por código, descripción o ubicación y permite acotar los resultados a una
-    # categoría.
     busqueda = request.GET.get("q", "").strip()
     categoria_id = request.GET.get("categoria", "").strip()
-    articulos = Articulo.objects.select_related("categoria").order_by("sku")
-    if busqueda:
-        articulos = articulos.filter(
-            Q(sku__icontains=busqueda)
-            | Q(descripcion__icontains=busqueda)
-            | Q(codigo_barras__icontains=busqueda)
-            | Q(ubicacion_fisica__icontains=busqueda)
-        )
-    if categoria_id:
-        articulos = (
-            articulos.filter(categoria_id=int(categoria_id))
-            if categoria_id.isdecimal() else articulos.none()
-        )
+    mostrar_inactivos = request.GET.get("incluir_inactivos") == "1"
+    articulos = filtrar_insumos(
+        busqueda, categoria_id, incluir_inactivos=mostrar_inactivos,
+    )
     contexto = contexto_catalogo(request.user)
     return render(request, "catalogo/catalogo.html", {
         **contexto,
@@ -83,7 +99,55 @@ def catalogo_listar(request):
         "categorias": Categoria.objects.order_by("nombre"),
         "q": busqueda,
         "categoria_seleccionada": categoria_id,
+        "mostrar_inactivos": mostrar_inactivos,
         "mostrar_cardex": "auditoria" in contexto["modulos_operativos"],
+    })
+
+
+@facultad_requerida("ver_catalogo")
+@require_GET
+def catalogo_autocompletar(request):
+    consulta = request.GET.get("q", "").strip()
+    if not consulta:
+        return JsonResponse({"results": []})
+
+    es_codigo_numerico = all(
+        caracter.isdigit() or caracter in " -."
+        for caracter in consulta
+    )
+    digitos = "".join(caracter for caracter in consulta if caracter.isdigit())
+    codigos = {digitos} if es_codigo_numerico and digitos else set()
+    if len(digitos) == 12:
+        codigos.add(f"0{digitos}")
+    elif len(digitos) == 13 and digitos.startswith("0"):
+        codigos.add(digitos[1:])
+
+    articulos = Articulo.objects.filter(
+        activo=True,
+    ).filter(
+        Q(sku__icontains=consulta)
+        | Q(descripcion__icontains=consulta)
+        | Q(codigo_barras__icontains=consulta)
+        | Q(codigo_barras__in=codigos)
+    ).order_by("sku").only(
+        "pk", "sku", "codigo_barras", "descripcion", "unidad_medida",
+        "stock_fisico", "stock_comprometido",
+    )[:10]
+    return JsonResponse({
+        "results": [
+            {
+                "id": articulo.pk,
+                "sku": articulo.sku,
+                "codigo_barras": articulo.codigo_barras or "",
+                "descripcion": articulo.descripcion,
+                "unidad_medida": articulo.unidad_medida,
+                "stock_fisico": articulo.stock_fisico,
+                "stock_comprometido": articulo.stock_comprometido,
+                "stock_disponible": articulo.stock_disponible,
+                "url": reverse("articulo_detalle", args=[articulo.pk]),
+            }
+            for articulo in articulos
+        ]
     })
 
 
@@ -104,17 +168,15 @@ def articulo_crear(request):
         except IntegrityError:
             form.add_error(None, "No se pudo guardar. Revisa SKU y código de barras.")
         else:
-            messages.success(request, "Artículo creado correctamente.")
+            messages.success(request, "Insumo creado correctamente.")
             return redirect("bodega_web")
     return render(request, "catalogo/articulo_form.html", {
-        **contexto_catalogo(request.user, "Nuevo artículo"), "form": form,
+        **contexto_catalogo(request.user, "Nuevo insumo"), "form": form,
     })
 
 
 @facultad_requerida("ingresar_articulo")
 def catalogo_crear(request):
-    # Crea el insumo y guarda su auditoría antes de intentar registrar las especificaciones
-    # técnicas.
     contexto = contexto_catalogo(request.user, "Crear insumo")
     form = ArticuloCatalogoForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
@@ -142,7 +204,6 @@ def catalogo_crear(request):
 
 @facultad_requerida("editar_articulo")
 def catalogo_editar(request, pk):
-    # Guarda los cambios de la ficha y deja en la bitácora los datos anteriores y los nuevos.
     contexto = contexto_catalogo(request.user, "Editar insumo")
     if request.method == "POST":
         form = None
@@ -174,7 +235,9 @@ def catalogo_editar(request, pk):
                 )
     else:
         articulo = get_object_or_404(Articulo, pk=pk)
-        form = ArticuloCatalogoForm(instance=articulo)
+        especificaciones, _ = _leer_especificaciones(articulo)
+        initial = {"especificaciones": especificaciones} if especificaciones else None
+        form = ArticuloCatalogoForm(instance=articulo, initial=initial)
     return render(request, "catalogo/catalogo.html", {
         **contexto, "form": form,
     })
@@ -182,7 +245,6 @@ def catalogo_editar(request, pk):
 
 @facultad_requerida("eliminar_articulo")
 def catalogo_eliminar(request, pk):
-    # Comprueba que el insumo esté sin stock y sin registros asociados antes de eliminarlo.
     articulo = get_object_or_404(Articulo, pk=pk)
     if request.method == "POST":
         try:
@@ -192,6 +254,9 @@ def catalogo_eliminar(request, pk):
                 )
                 if Despacho.objects.filter(articulo=articulo).exists():
                     messages.error(request, "No se puede eliminar: el insumo tiene despachos.")
+                    return redirect("catalogo_listar")
+                if MovimientoCardex.objects.filter(articulo=articulo).exists():
+                    messages.error(request, "No se puede eliminar: el insumo tiene movimientos en el Cardex.")
                     return redirect("catalogo_listar")
                 if articulo.stock_fisico != 0:
                     messages.error(request, "No se puede eliminar un insumo con stock físico.")
@@ -230,14 +295,47 @@ def catalogo_eliminar(request, pk):
     })
 
 
+@facultad_requerida("eliminar_articulo")
+@require_POST
+def catalogo_cambiar_estado(request, pk):
+    estado_solicitado = request.POST.get("activo")
+    if estado_solicitado not in {"0", "1"}:
+        messages.error(request, "Selecciona un estado válido para el artículo.")
+        return redirect("catalogo_listar")
+
+    nuevo_estado = estado_solicitado == "1"
+    with transaction.atomic():
+        articulo = get_object_or_404(
+            Articulo.objects.select_for_update(), pk=pk,
+        )
+        estado_anterior = articulo.activo
+        if estado_anterior != nuevo_estado:
+            articulo.activo = nuevo_estado
+            articulo.save(update_fields=["activo"])
+            BitacoraAuditoria.objects.create(
+                usuario=request.user,
+                accion="ACTIVAR" if nuevo_estado else "DESACTIVAR",
+                entidad="Articulo", id_registro=articulo.pk,
+                valor_anterior={"activo": estado_anterior},
+                valor_nuevo={"activo": nuevo_estado},
+                detalle="Cambio de estado operativo del artículo.",
+            )
+    messages.success(
+        request,
+        "Artículo reactivado." if nuevo_estado else "Artículo desactivado.",
+    )
+    return redirect("catalogo_listar")
+
+
 
 @facultad_requerida("ver_catalogo")
 def articulo_detalle(request, pk):
-    # Muestra la ficha del insumo y añade el historial de compras cuando el rol puede consultar
-    # costos.
     articulo = get_object_or_404(Articulo.objects.select_related("categoria"), pk=pk)
     contexto = contexto_catalogo(request.user, "Detalle del artículo")
+    especificaciones, especificaciones_error = _leer_especificaciones(articulo)
     contexto["articulo"] = articulo
+    contexto["especificaciones"] = especificaciones
+    contexto["especificaciones_no_disponibles"] = especificaciones_error
     if contexto["perm"]["ver_costos"]:
         contexto["precios"] = ultimas_compras(articulo.pk).select_related("factura__proveedor")
     return render(request, "catalogo/articulo_detalle.html", contexto)

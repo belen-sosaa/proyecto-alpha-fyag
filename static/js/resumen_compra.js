@@ -1,121 +1,270 @@
-const formularioCompra = document.getElementById("form-compra");
-const resumenCompra = formularioCompra.querySelector("[data-tasa-iva]");
-const nombresDescuentos = ["descuento_1", "descuento_2", "descuento_3"];
-const camposImportes = Array.from(resumenCompra.querySelectorAll("[data-importe]"));
-const formatoEntero = new Intl.NumberFormat("es-CL");
-const ivaPorCiento = BigInt(Math.round(Number(resumenCompra.dataset.tasaIva) * 100));
-const tipoDocumento = formularioCompra.elements.tipo_documento;
-const origen = formularioCompra.querySelector("[data-origen-compra]");
-const lineasCompra = formularioCompra.querySelector("[data-lineas-compra]");
-const plantillaLinea = document.getElementById("plantilla-linea-compra");
-const agregarLinea = formularioCompra.querySelector("[data-agregar-linea]");
-const totalLineas = formularioCompra.elements["detalles-TOTAL_FORMS"];
-const maxLineas = Number(formularioCompra.elements["detalles-MAX_NUM_FORMS"].value);
+(() => {
+  const form = document.getElementById("form-compra");
+  if (!form) return;
 
-function redondearImporte(numerador, divisor) {
-  return (numerador + divisor / 2n) / divisor;
-}
-
-function netoLinea(linea, esGuia) {
-  const campo = (nombre) => linea.querySelector(`[name$="-${nombre}"]`);
-  const articulo = campo("articulo_id");
-  const cantidad = campo("cantidad");
-  const precioCompra = campo("precio_unitario_neto");
-  const camposDescuento = nombresDescuentos.map(campo);
-  if (!Array.from(linea.querySelectorAll("select, input")).some((entrada) => entrada.value && !entrada.disabled)) {
-    return 0n;
-  }
-  const precioEnCentavos = esGuia && !precioCompra.value ? 0 : Math.round(precioCompra.valueAsNumber * 100);
-  if (!Number.isSafeInteger(precioEnCentavos) ||
-      !articulo.value || !Number.isSafeInteger(cantidad.valueAsNumber) ||
-      ![cantidad, precioCompra, ...camposDescuento].every((entrada) => entrada.validity.valid)) {
-    return null;
-  }
-
-  // Se calcula en centavos y se redondea primero el precio unitario, igual que en Django.
-  let precio = BigInt(precioEnCentavos);
-  let divisor = 1n;
-  for (const descuento of camposDescuento) {
-    const puntos = BigInt(Math.round((descuento.valueAsNumber || 0) * 100));
-    precio *= 10_000n - puntos;
-    divisor *= 10_000n;
-  }
-
-  return redondearImporte(precio, divisor) * BigInt(cantidad.valueAsNumber);
-}
-
-function actualizarResumenCompra() {
-  const esGuia = tipoDocumento.value === "GUIA_DESPACHO";
-  const esCredito = tipoDocumento.value === "NOTA_CREDITO";
-  const subtotales = Array.from(lineasCompra.children, (linea) => netoLinea(linea, esGuia));
-  // Dejamos el resumen sin importes si hay una línea a medio completar.
-  if (subtotales.includes(null) ||
-      !Array.from(lineasCompra.querySelectorAll('select[name$="-articulo_id"]')).some((select) => select.value)) {
-    camposImportes.forEach((campo) => { campo.textContent = "—"; });
-    return;
-  }
-  const neto = subtotales.reduce((total, subtotal) => total + subtotal, 0n);
-  const iva = esGuia ? 0n : redondearImporte(neto * ivaPorCiento, 100n);
-  const importes = { neto, iva, total: neto + iva };
-  camposImportes.forEach((campo) => {
-    const centavos = importes[campo.dataset.importe];
-    const parteEntera = formatoEntero.format(centavos / 100n);
-    const decimales = (centavos % 100n).toString().padStart(2, "0");
-    // Los montos de la nota se ingresan en positivo. El signo indica lo que se rebajará al aplicarla.
-    campo.textContent = `${esCredito && centavos ? "−" : ""}$ ${parteEntera},${decimales}`;
+  const lineas = form.querySelector("[data-lineas-compra]");
+  const plantilla = document.getElementById("plantilla-linea-compra");
+  const botonAgregar = form.querySelector("[data-agregar-linea]");
+  const resumen = form.querySelector("[data-tasa-iva]");
+  const descuentoCabecera = form.querySelector('[name="descuentos_generales"]');
+  const camposImporte = {
+    neto: form.querySelector('[data-importe="neto"]'),
+    iva: form.querySelector('[data-importe="iva"]'),
+    total: form.querySelector('[data-importe="total"]'),
+  };
+  const cantidadFormularios = form.querySelector('[name$="-TOTAL_FORMS"]');
+  const maxLineas = Number(form.querySelector('[name$="-MAX_NUM_FORMS"]')?.value || 50);
+  const factorPorcentual = 10000n;
+  const formatoMoneda = new Intl.NumberFormat("es-CL", {
+    style: "currency",
+    currency: "CLP",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   });
-}
+  const formatoPorcentaje = new Intl.NumberFormat("es-CL", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 2,
+  });
 
-function actualizarTipo() {
-  const tipo = tipoDocumento.value || "FACTURA";
-  const selectorOrigen = origen.querySelector("select");
-  // El tipo de documento define cuáles campos se muestran y cuáles se envían al guardar.
-  origen.hidden = tipo === "GUIA_DESPACHO";
-  selectorOrigen.disabled = origen.hidden;
-  selectorOrigen.required = tipo === "NOTA_CREDITO";
-  for (const contenedor of lineasCompra.querySelectorAll("[data-precio-lista]")) {
-    contenedor.hidden = tipo !== "FACTURA";
-    contenedor.querySelector("input").disabled = contenedor.hidden;
-  }
-  actualizarResumenCompra();
-}
+  if (!lineas || !plantilla || !cantidadFormularios || !resumen) return;
 
-function numerarLineas() {
-  // Al quitar una línea, renumeramos las demás para que Django sepa qué campos pertenecen a cada artículo.
-  totalLineas.value = lineasCompra.children.length;
-  agregarLinea.disabled = lineasCompra.children.length >= maxLineas;
-  Array.from(lineasCompra.children).forEach((linea, indice) => {
-    linea.querySelector("legend").textContent = `Artículo ${indice + 1}`;
-    const quitar = linea.querySelector("[data-quitar-linea]");
-    quitar.hidden = lineasCompra.children.length === 1;
-    for (const elemento of linea.querySelectorAll("[id], [name], [for], [aria-describedby]")) {
-      for (const atributo of ["id", "name", "for", "aria-describedby"]) {
-        if (elemento.hasAttribute(atributo)) {
-          elemento.setAttribute(atributo, elemento.getAttribute(atributo)
-            .replace(/detalles-(\d+|__prefix__)-/g, `detalles-${indice}-`));
-        }
-      }
+  const redondearDivision = (numerador, denominador) =>
+    (numerador + denominador / 2n) / denominador;
+
+  const leerDecimal = (campo, escala) => {
+    if (!campo || campo.value === "") return 0n;
+    const valor = Number(campo.value);
+    if (!Number.isFinite(valor) || valor < 0 || !campo.validity.valid) return null;
+    return BigInt(Math.round(valor * escala));
+  };
+
+  const elementoLinea = (linea, sufijo) =>
+    linea.querySelector(`[name$="-${sufijo}"]`);
+
+  const calcularLinea = (linea) => {
+    const articulo = elementoLinea(linea, "articulo_id");
+    const cantidad = elementoLinea(linea, "cantidad");
+    const precio = elementoLinea(linea, "precio_unitario_neto");
+    const precioLista = elementoLinea(linea, "precio_lista");
+    const camposDescuento = ["descuento_1", "descuento_2", "descuento_3"]
+      .map((nombre) => elementoLinea(linea, nombre));
+    const campos = [articulo, cantidad, precio, precioLista, ...camposDescuento];
+    const tieneDatos = campos.some((campo) => campo && campo.value !== "");
+
+    if (!tieneDatos || !articulo || !articulo.value) {
+      return { linea, vacia: true, base: 0n, cantidad: 0n };
     }
-  });
-}
 
-agregarLinea.addEventListener("click", () => {
-  lineasCompra.append(plantillaLinea.content.cloneNode(true));
-  numerarLineas();
-  actualizarTipo();
-  lineasCompra.lastElementChild.querySelector("select").focus();
-});
-lineasCompra.addEventListener("click", (evento) => {
-  const boton = evento.target.closest("[data-quitar-linea]");
-  if (!boton) return;
-  boton.closest("[data-linea-compra]").remove();
-  numerarLineas();
-  actualizarResumenCompra();
-  agregarLinea.focus();
-});
-formularioCompra.addEventListener("input", actualizarResumenCompra);
-tipoDocumento.addEventListener("change", actualizarTipo);
-numerarLineas();
-actualizarTipo();
-agregarLinea.hidden = false;
-resumenCompra.hidden = false;
+    const tipo = form.querySelector('[name="tipo_documento"]')?.value;
+    const esGuia = tipo === "GUIA_DESPACHO";
+    if (!cantidad || !precio || !cantidad.value || (!precio.value && !esGuia)) return null;
+    const unidades = leerDecimal(cantidad, 1);
+    const precioCentavos = leerDecimal(precio, 100);
+    if (unidades === null || precioCentavos === null || unidades <= 0n) return null;
+
+    let numerador = precioCentavos;
+    let denominador = 1n;
+    for (const campo of camposDescuento) {
+      const porcentaje = leerDecimal(campo, 100);
+      if (porcentaje === null || porcentaje > factorPorcentual) return null;
+      numerador *= factorPorcentual - porcentaje;
+      denominador *= factorPorcentual;
+    }
+
+    const costoUnitarioCentavos = redondearDivision(numerador, denominador);
+    return {
+      linea,
+      vacia: false,
+      base: costoUnitarioCentavos * unidades,
+      cantidad: unidades,
+      articulo,
+      precioLista,
+    };
+  };
+
+  const distribuirDescuento = (montos, descuento) => {
+    const baseTotal = montos.reduce((total, monto) => total + monto, 0n);
+    if (baseTotal === 0n || descuento === 0n) return montos;
+
+    const asignaciones = montos.map((monto, indice) => {
+      const numerador = descuento * monto;
+      return {
+        indice,
+        monto: numerador / baseTotal,
+        resto: numerador % baseTotal,
+      };
+    });
+    let restante = descuento - asignaciones.reduce((total, item) => total + item.monto, 0n);
+    const prioridad = [...asignaciones].sort((a, b) => {
+      if (a.resto === b.resto) return a.indice - b.indice;
+      return a.resto > b.resto ? -1 : 1;
+    });
+    for (const item of prioridad) {
+      if (restante <= 0n) break;
+      asignaciones[item.indice].monto += 1n;
+      restante -= 1n;
+    }
+
+    return asignaciones.map((item) => montos[item.indice] - item.monto);
+  };
+
+  const actualizarMargen = (datos, netoLinea) => {
+    const salida = datos.linea.querySelector("[data-variacion-margen]");
+    if (!salida) return;
+    const tipo = form.querySelector('[name="tipo_documento"]')?.value;
+    if (datos.vacia || netoLinea === null || tipo === "GUIA_DESPACHO" || tipo === "NOTA_CREDITO") {
+      salida.textContent = "";
+      return;
+    }
+
+    const opcion = datos.articulo.selectedOptions[0];
+    const costoAnterior = Number(opcion?.dataset.costoPromedio || 0);
+    const precioPropuesto = datos.precioLista?.value
+      ? Number(datos.precioLista.value)
+      : Number(opcion?.dataset.precioLista || 0);
+    const nuevoCosto = Number(netoLinea) / Number(datos.cantidad) / 100;
+    if (!Number.isFinite(precioPropuesto) || precioPropuesto <= 0) {
+      salida.textContent = "Variación de margen no disponible: indique un precio de lista.";
+      return;
+    }
+
+    const margenNuevo = ((precioPropuesto - nuevoCosto) / precioPropuesto) * 100;
+    if (costoAnterior <= 0) {
+      salida.textContent = `Margen estimado: ${formatoPorcentaje.format(margenNuevo)} % · sin PMP previo para comparar.`;
+      return;
+    }
+
+    const margenAnterior = ((precioPropuesto - costoAnterior) / precioPropuesto) * 100;
+    const variacion = margenNuevo - margenAnterior;
+    const signo = variacion > 0 ? "+" : "";
+    salida.textContent =
+      `Margen estimado: ${formatoPorcentaje.format(margenNuevo)} % · ` +
+      `variación respecto al PMP anterior: ${signo}${formatoPorcentaje.format(variacion)} pp.`;
+  };
+
+  const actualizarResumen = () => {
+    descuentoCabecera?.setCustomValidity("");
+    const lineasCalculadas = [...lineas.querySelectorAll("[data-linea-compra]")];
+    const datosLineas = lineasCalculadas.map(calcularLinea);
+    const hayDatos = datosLineas.some((datos) => datos && !datos.vacia);
+    if (!hayDatos || datosLineas.some((datos) => datos === null)) {
+      resumen.hidden = true;
+      datosLineas.forEach((datos) => {
+        if (datos) actualizarMargen(datos, null);
+      });
+      return;
+    }
+
+    const subtotal = datosLineas.reduce((total, datos) => total + datos.base, 0n);
+    const descuento = leerDecimal(descuentoCabecera, 100);
+    if (descuento === null || descuento > subtotal) {
+      if (descuento !== null && descuentoCabecera) {
+        descuentoCabecera.setCustomValidity("El descuento de cabecera no puede superar el subtotal neto.");
+      }
+      resumen.hidden = true;
+      datosLineas.forEach((datos) => actualizarMargen(datos, null));
+      return;
+    }
+
+    const netos = distribuirDescuento(datosLineas.map((datos) => datos.base), descuento);
+    const tipo = form.querySelector('[name="tipo_documento"]')?.value;
+    const tasaIvaValor = tipo === "GUIA_DESPACHO" ? 0 : Number(resumen.dataset.tasaIva);
+    if (!Number.isFinite(tasaIvaValor) || tasaIvaValor < 0) {
+      resumen.hidden = true;
+      return;
+    }
+    const tasaIva = BigInt(Math.round(tasaIvaValor * Number(factorPorcentual)));
+    const netoTotal = netos.reduce((total, monto) => total + monto, 0n);
+    const iva = redondearDivision(netoTotal * tasaIva, factorPorcentual);
+    const total = netoTotal + iva;
+    const esNotaCredito = tipo === "NOTA_CREDITO";
+
+    const mostrarImporte = (centavos) =>
+      `${esNotaCredito && centavos !== 0n ? "−" : ""}${formatoMoneda.format(Number(centavos) / 100)}`;
+    camposImporte.neto.textContent = mostrarImporte(netoTotal);
+    camposImporte.iva.textContent = mostrarImporte(iva);
+    camposImporte.total.textContent = mostrarImporte(total);
+    resumen.hidden = false;
+    datosLineas.forEach((datos, indice) => actualizarMargen(datos, netos[indice]));
+  };
+
+  const ajustarCamposDocumento = () => {
+    const tipo = form.querySelector('[name="tipo_documento"]')?.value;
+    const origen = form.querySelector("[data-origen-compra]");
+    const campoOrigen = origen?.querySelector("select");
+    const camposPrecioLista = form.querySelectorAll("[data-precio-lista]");
+    const origenVisible = tipo !== "GUIA_DESPACHO" && tipo !== "BOLETA";
+    if (origen) origen.hidden = !origenVisible;
+    if (campoOrigen) {
+      campoOrigen.disabled = !origenVisible;
+      campoOrigen.required = tipo === "NOTA_CREDITO";
+    }
+    camposPrecioLista.forEach((contenedor) => {
+      contenedor.hidden = tipo !== "FACTURA";
+      const campo = contenedor.querySelector("input");
+      if (campo) campo.disabled = contenedor.hidden;
+    });
+    actualizarResumen();
+  };
+
+  const renumerarLineas = () => {
+    const filas = [...lineas.querySelectorAll("[data-linea-compra]")];
+    cantidadFormularios.value = String(filas.length);
+    if (botonAgregar) botonAgregar.disabled = filas.length >= maxLineas;
+    filas.forEach((fila, indice) => {
+      const leyenda = fila.querySelector("legend");
+      if (leyenda) leyenda.textContent = `Artículo ${indice + 1}`;
+      const botonQuitar = fila.querySelector("[data-quitar-linea]");
+      if (botonQuitar) botonQuitar.hidden = filas.length <= 1;
+      fila.querySelectorAll("[id], [name], [for], [aria-describedby]").forEach((campo) => {
+        ["id", "name", "for", "aria-describedby"].forEach((atributo) => {
+          const valor = campo.getAttribute(atributo);
+          if (valor) {
+            campo.setAttribute(
+              atributo,
+              valor.replace(/detalles-(\d+|__prefix__)-/g, `detalles-${indice}-`),
+            );
+          }
+        });
+      });
+    });
+  };
+
+  const agregarLinea = () => {
+    if (lineas.querySelectorAll("[data-linea-compra]").length >= maxLineas) return;
+    const indice = Number(cantidadFormularios.value);
+    const fragmento = plantilla.content.cloneNode(true);
+    fragmento.querySelectorAll("[id], [name], [for], [aria-describedby]").forEach((campo) => {
+      ["id", "name", "for", "aria-describedby"].forEach((atributo) => {
+        const valor = campo.getAttribute(atributo);
+        if (valor) campo.setAttribute(atributo, valor.replace(/__prefix__/g, String(indice)));
+      });
+    });
+    lineas.append(fragmento);
+    renumerarLineas();
+    ajustarCamposDocumento();
+    lineas.lastElementChild.querySelector("select")?.focus();
+  };
+
+  lineas.addEventListener("click", (evento) => {
+    const boton = evento.target.closest("[data-quitar-linea]");
+    if (!boton) return;
+    const fila = boton.closest("[data-linea-compra]");
+    if (!fila) return;
+    fila.remove();
+    renumerarLineas();
+    ajustarCamposDocumento();
+    botonAgregar?.focus();
+  });
+
+  botonAgregar?.addEventListener("click", agregarLinea);
+  form.addEventListener("input", actualizarResumen);
+  form.addEventListener("change", (evento) => {
+    if (evento.target.matches('[name="tipo_documento"]')) ajustarCamposDocumento();
+    else actualizarResumen();
+  });
+
+  renumerarLineas();
+  if (botonAgregar) botonAgregar.hidden = false;
+  ajustarCamposDocumento();
+})();

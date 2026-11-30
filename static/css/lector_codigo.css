@@ -5,11 +5,13 @@
   margin: auto;
   overflow-y: auto;
   padding: clamp(1rem, 4vw, 1.5rem);
-  border: 1px solid var(--borde);
+  border: var(--surface-border);
   border-radius: 1rem;
-  background: white;
-  color: var(--texto);
+  background: var(--bg-surface);
+  color: var(--text-primary);
   box-shadow: 0 16px 40px rgb(15 23 42 / 25%);
+  backdrop-filter: var(--surface-backdrop);
+  -webkit-backdrop-filter: var(--surface-backdrop);
 }
 
 .lector-codigo::backdrop {
@@ -39,15 +41,16 @@
   padding: 0.5rem 0.875rem;
   border: 0;
   border-radius: 0.6rem;
-  background: #edf2f7;
-  color: var(--texto);
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
 
-.lector-codigo button:hover {
-  background: #e2e8f0;
+.lector-codigo button:is(:hover, :focus-visible) {
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
 }
 
 .lector-codigo [data-activar-camara] {
@@ -56,8 +59,9 @@
   color: white;
 }
 
-.lector-codigo [data-activar-camara]:hover {
+.lector-codigo [data-activar-camara]:is(:hover, :focus-visible) {
   background: #1d4ed8;
+  color: white;
 }
 
 .lector-codigo [data-activar-camara]:disabled {
@@ -89,7 +93,7 @@
   min-width: 0;
   min-height: 44px;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--borde);
+  border: 1px solid var(--border-subtle);
   border-radius: 0.6rem;
   font: inherit;
 }
@@ -106,9 +110,37 @@
   margin-top: 0.5rem;
 }
 
+html[data-theme="dark"] .campo-alta-articulo .boton-escanear-alta {
+  border: 1px solid rgb(255 255 255 / 16%) !important;
+  background: rgb(255 255 255 / 7%) !important;
+  color: #f1f5f9 !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+html[data-theme="dark"] .campo-alta-articulo .boton-escanear-alta:is(:hover, :focus, :focus-visible) {
+  border-color: rgb(56 189 248 / 42%) !important;
+  background: rgb(255 255 255 / 14%) !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .lector-codigo button:not([data-activar-camara]) {
+  border: 1px solid rgb(255 255 255 / 16%) !important;
+  background: rgb(255 255 255 / 7%) !important;
+  color: #f1f5f9 !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+html[data-theme="dark"] .lector-codigo button:not([data-activar-camara]):is(:hover, :focus, :focus-visible) {
+  border-color: rgb(56 189 248 / 42%) !important;
+  background: rgb(255 255 255 / 14%) !important;
+  color: #ffffff !important;
+}
+
 .campo-alta-articulo .mensaje-codigo-alta {
   margin: 0.5rem 0 0;
-  color: #475569;
+  color: var(--text-secondary);
 }
 
 .campo-alta-articulo .mensaje-codigo-alta:empty {

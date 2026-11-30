@@ -11,7 +11,6 @@ class AdoptarEsquemaArticulo(migrations.SeparateDatabaseAndState):
     reversible = False
 
     def database_forwards(self, app_label, schema_editor, from_state, to_state):
-        # Comprueba si PostgreSQL ya tiene las columnas nuevas antes de intentar agregarlas.
         conexion = schema_editor.connection
         if conexion.vendor != 'postgresql':
             return super().database_forwards(app_label, schema_editor, from_state, to_state)

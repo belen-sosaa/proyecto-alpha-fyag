@@ -29,7 +29,7 @@ MODULOS = {
 ACCESO = {
     GERENTE: tuple(MODULOS),
     RRHH: ("panel", "administracion"),
-    ADMIN_TI: ("panel",),
+    ADMIN_TI: ("panel", "usuarios"),
     ADMIN_BODEGA: ("panel", "catalogo", "cardex", "despacho", "merma", "compras"),
     BODEGUERO: ("panel", "catalogo", "despacho", "merma", "compras"),
     FINANZAS: ("panel", "compras", "cardex"),
@@ -43,13 +43,11 @@ FACULTADES = {
     "emitir_oc": (FINANZAS,),
     "crear_presupuesto": (BODEGUERO, ADMIN_BODEGA),
     "registrar_merma": (BODEGUERO, ADMIN_BODEGA),
-    "registrar_uso_interno": (BODEGUERO, ADMIN_BODEGA),
-    "registrar_cambio": (BODEGUERO, ADMIN_BODEGA),
     "registrar_devolucion": (ADMIN_BODEGA,),
     "ingresar_articulo": (ADMIN_BODEGA, ADMIN_GENERAL_LEGADO),
     "editar_articulo": (ADMIN_BODEGA, ADMIN_GENERAL_LEGADO),
     "eliminar_articulo": (ADMIN_BODEGA, ADMIN_GENERAL_LEGADO),
-    "gestionar_usuarios": (GERENTE,),
+    "gestionar_usuarios": (ADMIN_TI,),
     "ver_empleados": (RRHH, GERENTE),
     "gestionar_empleados": (RRHH,),
     "ver_costos": (GERENTE, FINANZAS, ADMIN_BODEGA),
@@ -59,7 +57,6 @@ FACULTADES = {
     "gestionar_obras": (ADMIN_BODEGA,),
     "firmar_recepcion": (SUPERVISOR,),
     "registrar_conteo": (BODEGUERO, ADMIN_BODEGA),
-    "finalizar_conteo": (BODEGUERO, ADMIN_BODEGA),
     "ver_conteos": (BODEGUERO, ADMIN_BODEGA, GERENTE, AUDITOR),
     "registrar_factura": (FINANZAS, ADMIN_BODEGA),
     "confirmar_ingreso": (BODEGUERO, ADMIN_BODEGA),
@@ -90,7 +87,6 @@ def rol_principal(user):
 
 def claves_de(user):
     # Devuelve las claves de navegación del rol principal.
-    # Obtiene las opciones de navegación que corresponden al rol principal de la cuenta.
     return ACCESO.get(rol_principal(user), ())
 
 
@@ -120,5 +116,4 @@ def permisos_de(user):
 
 
 def puede(user, facultad):
-    # Responde si la cuenta puede realizar una acción concreta, como despachar o consultar costos.
     return permisos_de(user).get(facultad, False) is True

@@ -31,12 +31,10 @@ class EntidadComercial(models.Model):
 
     @classmethod
     def proveedores(cls):
-        # Incluye las entidades que venden a la empresa, incluso si también son clientes.
         return cls.objects.filter(Q(tipo_entidad__iexact="PROVEEDOR") | Q(tipo_entidad__iexact="AMBOS"))
 
     @classmethod
     def clientes(cls):
-        # Incluye las entidades que pueden figurar como mandantes de una obra.
         return cls.objects.filter(Q(tipo_entidad__iexact="CLIENTE") | Q(tipo_entidad__iexact="AMBOS"))
 
     class Meta:
@@ -44,7 +42,6 @@ class EntidadComercial(models.Model):
         verbose_name_plural = "Entidades comerciales"
 
     def __str__(self):
-        # Usa la razón social como etiqueta de la ficha comercial.
         return self.razon_social
 
 
@@ -87,14 +84,83 @@ class FacturaCompra(models.Model):
         max_length=10, choices=EstadoIngreso.choices, default=EstadoIngreso.PENDIENTE,
     )
 
+    @staticmethod
+    def _prorratear_importe(monto, bases):
+        bases_centavos = [int((Decimal(base) * 100).quantize(Decimal("1"))) for base in bases]
+        base_total = sum(bases_centavos)
+        if not bases_centavos or base_total <= 0:
+            return [Decimal("0.00") for _ in bases_centavos]
+
+        monto_centavos = int((Decimal(monto) * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        asignaciones = []
+        residuos = []
+        for indice, base in enumerate(bases_centavos):
+            asignado, residuo = divmod(monto_centavos * base, base_total)
+            asignaciones.append(asignado)
+            residuos.append((residuo, indice))
+
+        centavos_pendientes = monto_centavos - sum(asignaciones)
+        for _, indice in sorted(residuos, key=lambda item: (-item[0], item[1]))[:centavos_pendientes]:
+            asignaciones[indice] += 1
+        return [Decimal(centavos) / 100 for centavos in asignaciones]
+
+    @classmethod
+    def calcular_totales_detalles(cls, detalles, tipo_documento, descuentos_generales=0):
+        detalles_preparados = []
+        bases = []
+        for detalle in detalles:
+            linea = dict(detalle)
+            cantidad = int(linea["cantidad"])
+            if cantidad <= 0:
+                raise ValueError("La cantidad de cada línea debe ser mayor que cero.")
+
+            costo_unitario = Decimal(linea.get("precio_unitario_neto") or 0)
+            for campo in ("descuento_1", "descuento_2", "descuento_3"):
+                descuento = Decimal(linea.get(campo) or 0)
+                if not Decimal("0") <= descuento <= Decimal("100"):
+                    raise ValueError("Los descuentos por línea deben estar entre 0 y 100.")
+                linea[campo] = descuento
+                costo_unitario *= 1 - descuento / 100
+
+            costo_unitario = costo_unitario.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            bases.append(Decimal(cantidad) * costo_unitario)
+            linea["costo_unitario_neto_final"] = costo_unitario
+            detalles_preparados.append(linea)
+
+        subtotal = sum(bases, Decimal("0.00")).quantize(Decimal("0.01"))
+        descuento_cabecera = Decimal(descuentos_generales or 0)
+        if descuento_cabecera < 0 or descuento_cabecera > subtotal:
+            raise ValueError("El descuento de cabecera debe estar entre cero y el subtotal neto.")
+        neto = (subtotal - descuento_cabecera).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        netos_linea = cls._prorratear_importe(neto, bases)
+        for linea, neto_linea in zip(detalles_preparados, netos_linea):
+            linea["neto_linea_final"] = neto_linea
+            linea["costo_unitario_neto_final"] = (
+                neto_linea / Decimal(linea["cantidad"])
+            ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+        iva = Decimal("0.00") if tipo_documento == cls.TipoDocumento.GUIA else (
+            neto * Decimal("0.19")
+        ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        return detalles_preparados, neto, iva, neto + iva
+
     def calcular_totales(self):
-        # Suma el costo de las líneas, descuenta el importe general y calcula el IVA que corresponde
-        # al documento.
-        subtotal = sum(
-            (Decimal(d.cantidad) * Decimal(d.costo_unitario_neto_final) for d in self.detalles.all()),
-            Decimal("0.00"),
-        )
-        neto = max(Decimal("0.00"), subtotal - Decimal(self.descuentos_generales or 0))
+        detalles = list(self.detalles.all())
+        if detalles and all(detalle.neto_linea_final is not None for detalle in detalles):
+            neto = sum((detalle.neto_linea_final for detalle in detalles), Decimal("0.00"))
+        else:
+            datos = [{
+                "cantidad": detalle.cantidad,
+                "precio_unitario_neto": detalle.costo_unitario_neto_final,
+                "descuento_1": 0,
+                "descuento_2": 0,
+                "descuento_3": 0,
+            } for detalle in detalles]
+            _, neto, iva, total = self.calcular_totales_detalles(
+                datos, self.tipo_documento, self.descuentos_generales,
+            )
+            return neto, iva, total
+
         iva = Decimal("0.00") if self.tipo_documento == self.TipoDocumento.GUIA else (
             neto * Decimal("0.19")
         ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -113,7 +179,6 @@ class FacturaCompra(models.Model):
         ]
 
     def __str__(self):
-        # Identifica el documento de compra por su tipo, folio y proveedor.
         return f"{self.get_tipo_documento_display()} {self.folio} · {self.proveedor}"
 
 
@@ -129,6 +194,9 @@ class DetalleFactura(models.Model):
     descuento_3 = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     costo_unitario_neto_final = models.DecimalField(
         max_digits=12, decimal_places=2, db_column="costo_neto_final",
+    )
+    neto_linea_final = models.DecimalField(
+        max_digits=14, decimal_places=2, null=True, blank=True, editable=False,
     )
     # Es el precio de venta propuesto en esta línea. El costo de compra se guarda por separado.
     precio_lista = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)

@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% load tz %}
+
+{% block title %}{{ titulo }} · FYAG{% endblock %}
+
+{% block extra_head %}
+  <style>
+    .movimiento-formulario { width: min(100%, 560px); }
+    .movimiento-formulario :is(input, select, textarea) { width: 100%; }
+    .movimiento-acciones { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+    .movimiento-acciones button:disabled { background: #e2e8f0; color: #475569; cursor: default; }
+    .movimiento-subtitulo { margin: 6px 0 18px; color: #475569; max-width: 60ch; }
+    .movimiento-historial { margin-top: 32px; }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <h1><i class="fas {{ icono_titulo }}" aria-hidden="true"></i> {{ titulo }}</h1>
+  {% if subtitulo %}
+    <p class="movimiento-subtitulo">{{ subtitulo }}</p>
+  {% endif %}
+  <form method="post" class="movimiento-formulario" id="form-movimiento-bodega">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <div class="movimiento-acciones">
+      <button type="submit" class="{{ clase_boton|default:'boton-advertencia' }}">
+        <i class="fas fa-check" aria-hidden="true"></i> {{ texto_boton }}
+      </button>
+      <a class="boton boton-secundario" href="{% url 'bodega_web' %}">Volver a bodega</a>
+    </div>
+  </form>
+
+  {% if historial %}
+    <section class="movimiento-historial" aria-label="{{ historial_titulo }}">
+      <h2>{{ historial_titulo }}</h2>
+      <div class="tabla-desplazable" role="region" aria-label="{{ historial_titulo }}" tabindex="0">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Fecha y hora</th>
+              <th scope="col">Artículo</th>
+              <th scope="col">Cantidad</th>
+              <th scope="col">Stock resultante</th>
+              <th scope="col">Responsable</th>
+              <th scope="col">Detalle / Justificación</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% timezone "America/Santiago" %}
+              {% for mov in historial %}
+                <tr>
+                  <td><time datetime="{{ mov.fecha_hora|date:'c' }}">{{ mov.fecha_hora|date:"d/m/Y H:i" }}</time></td>
+                  <td>{{ mov.articulo.sku }} · {{ mov.articulo.descripcion }}</td>
+                  <td>{{ mov.cantidad }}</td>
+                  <td>{{ mov.stock_resultante }}</td>
+                  <td>{{ mov.usuario.get_full_name|default:mov.usuario.get_username }}</td>
+                  <td>{{ mov.justificacion|default:"—" }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="6">Aún no hay movimientos registrados.</td></tr>
+              {% endfor %}
+            {% endtimezone %}
+          </tbody>
+        </table>
+      </div>
+      {% if historial.has_other_pages %}
+        <nav class="mt-4 flex flex-wrap items-center gap-3" aria-label="Páginas del historial">
+          {% if historial.has_previous %}<a class="boton boton-secundario" href="?pagina={{ historial.previous_page_number }}">Anterior</a>{% endif %}
+          <span>Página {{ historial.number }} de {{ historial.paginator.num_pages }}</span>
+          {% if historial.has_next %}<a class="boton boton-secundario" href="?pagina={{ historial.next_page_number }}">Siguiente</a>{% endif %}
+        </nav>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}
+
+{% block extra_js %}
+  <script>
+    const formularioMovimiento = document.getElementById("form-movimiento-bodega");
+    const campoJustificacion = formularioMovimiento.elements.justificacion;
+    const campoDestino = formularioMovimiento.elements.destino;
+    const botonConfirmar = formularioMovimiento.querySelector('button[type="submit"]');
+    function validarCamposObligatorios() {
+      const faltaJustificacion = campoJustificacion && campoJustificacion.value.trim() === "";
+      const faltaDestino = campoDestino && campoDestino.value.trim() === "";
+      botonConfirmar.disabled = Boolean(faltaJustificacion || faltaDestino);
+    }
+    if (campoJustificacion) {
+      campoJustificacion.addEventListener("input", validarCamposObligatorios);
+    }
+    if (campoDestino) {
+      campoDestino.addEventListener("input", validarCamposObligatorios);
+    }
+    validarCamposObligatorios();
+  </script>
+{% endblock %}
