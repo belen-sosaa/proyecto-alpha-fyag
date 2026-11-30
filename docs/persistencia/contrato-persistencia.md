@@ -30,7 +30,7 @@ MongoDB Atlas almacena dos colecciones.
 | Colección | Contenido y comportamiento |
 |---|---|
 | `especificaciones_insumos` | Ficha técnica variable de cada insumo. Usa el ID del artículo de PostgreSQL para `_id` e `id_articulo`. Guarda `caracteristicas` con valores escalares y registra `creado_en` y `actualizado_en`. |
-| `respaldo_cardex` | Respaldo documental del movimiento, identificado por el ID del movimiento como texto en `_id`. El intento se realiza tras confirmar la transacción en PostgreSQL y tiene un timeout de 3 segundos. Si falla, se registra el error y la operación ya confirmada sigue disponible en PostgreSQL. |
+| `cardex` | Respaldo documental identificado por el ID del movimiento como texto en `_id`. El movimiento y su envío pendiente se guardan en la misma transacción de PostgreSQL. Un proceso separado envía el documento con una inserción idempotente y elimina el pendiente tras la confirmación de MongoDB. Una falla conserva el pendiente y programa el reintento. |
 
 ## Endpoints
 

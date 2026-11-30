@@ -7,8 +7,16 @@
 </div>
 <section class="panel" aria-labelledby="eventos-recientes">
   <div class="panel-cabecera">
-    <h2 id="eventos-recientes">Eventos recientes</h2>
+    <h2 id="eventos-recientes">Bitácora de auditoría</h2>
   </div>
+  <form method="get" action="{% url 'auditoria' %}" class="filtros">
+    {{ filtro_auditoria.as_p }}
+    <button type="submit" class="boton">Filtrar</button>
+    <a class="boton boton-secundario" href="{% url 'auditoria' %}">Limpiar filtros</a>
+    {% if not filtro_auditoria.errors %}
+      <a class="boton boton-secundario" href="{% url 'auditoria_exportar' %}?{{ parametros_auditoria }}">Exportar Excel</a>
+    {% endif %}
+  </form>
   {% timezone "America/Santiago" %}
     <ul class="registros">
       {% for evento in eventos %}
@@ -28,4 +36,15 @@
       {% endfor %}
     </ul>
   {% endtimezone %}
+  {% if pagina_auditoria.has_other_pages %}
+    <nav aria-label="Páginas de auditoría">
+      {% if pagina_auditoria.has_previous %}
+        <a href="?{{ parametros_auditoria }}&amp;pagina={{ pagina_auditoria.previous_page_number }}">Anterior</a>
+      {% endif %}
+      <span>Página {{ pagina_auditoria.number }} de {{ pagina_auditoria.paginator.num_pages }}</span>
+      {% if pagina_auditoria.has_next %}
+        <a href="?{{ parametros_auditoria }}&amp;pagina={{ pagina_auditoria.next_page_number }}">Siguiente</a>
+      {% endif %}
+    </nav>
+  {% endif %}
 </section>

@@ -1,19 +1,25 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from decimal import Decimal
 from io import BytesIO
+from threading import Barrier
 from unittest.mock import patch
 
+from bson import json_util
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.db import IntegrityError
-from django.test import TestCase
+from django.db import IntegrityError, connections
+from django.test import Client, TestCase, TransactionTestCase, skipUnlessDBFeature
+from django.utils import timezone
 from django.urls import reverse
 from pymongo.errors import ServerSelectionTimeoutError
 from pypdf import PdfReader
 
-from apps.bodega.models import Articulo, BitacoraAuditoria, Categoria, MovimientoCardex, Obra
+from apps.bodega.models import Articulo, BitacoraAuditoria, Categoria, EnvioCardex, MovimientoCardex, Obra
 from apps.compras.models import EntidadComercial
+from apps.bodega.respaldo import procesar_envios_cardex
 from apps.empleados.roles import ADMIN_BODEGA, BODEGUERO, FINANZAS, SUPERVISOR
 from .models import Despacho, RecepcionDespacho
 
@@ -40,16 +46,11 @@ class DespachoTransaccionalTests(TestCase):
             "articulo": self.articulo.pk, "obra": self.obra.pk, "cantidad": cantidad,
         })
 
-    def test_despacho_guarda_cardex_bitacora_y_respalda_despues_del_commit(self):
-        with patch("apps.despachos.views.guardar_respaldo_cardex") as guardar:
-            with self.captureOnCommitCallbacks(execute=True) as callbacks:
-                respuesta = self.despachar(3)
-                guardar.assert_not_called()
-            guardar.assert_called_once()
-        documento, = guardar.call_args.args[0]
+    def test_despacho_guarda_cardex_bitacora_y_envio_pendiente(self):
+        respuesta = self.despachar(3)
+        documento = json_util.loads(EnvioCardex.objects.get().documento)
 
         self.assertRedirects(respuesta, reverse("despachos"))
-        self.assertEqual(len(callbacks), 1)
         self.articulo.refresh_from_db()
         self.assertEqual(self.articulo.stock_fisico, 7)
         despacho = Despacho.objects.get()
@@ -243,10 +244,11 @@ class DespachoTransaccionalTests(TestCase):
         with (
             patch("apps.bodega.respaldo.obtener_base", side_effect=ServerSelectionTimeoutError),
             self.assertLogs("apps.bodega.respaldo", level="ERROR") as logs,
-            self.captureOnCommitCallbacks(execute=True),
         ):
             respuesta = self.despachar(3)
 
+            self.assertEqual(procesar_envios_cardex(1), (0, 1))
+        self.assertEqual(EnvioCardex.objects.get().intentos, 1)
         self.assertRedirects(respuesta, reverse("despachos"))
         self.articulo.refresh_from_db()
         self.assertEqual(self.articulo.stock_fisico, 7)
@@ -254,6 +256,15 @@ class DespachoTransaccionalTests(TestCase):
         self.assertEqual(MovimientoCardex.objects.count(), 1)
         self.assertEqual(BitacoraAuditoria.objects.count(), 1)
         self.assertIn("Falló el respaldo de Cardex en MongoDB", logs.output[0])
+        with patch("apps.bodega.respaldo.obtener_base") as mongo:
+            self.assertEqual(procesar_envios_cardex(1), (0, 0))
+            mongo.assert_not_called()
+            EnvioCardex.objects.update(proximo_intento=timezone.now())
+            self.assertEqual(procesar_envios_cardex(1), (1, 0))
+            self.assertEqual(procesar_envios_cardex(1), (0, 0))
+            escritura = mongo.return_value["cardex"].bulk_write
+            escritura.assert_called_once()
+        self.assertFalse(EnvioCardex.objects.exists())
 
     def comprobar_reversion(self):
         self.articulo.refresh_from_db()
@@ -261,6 +272,49 @@ class DespachoTransaccionalTests(TestCase):
         self.assertFalse(Despacho.objects.exists())
         self.assertFalse(MovimientoCardex.objects.exists())
         self.assertFalse(BitacoraAuditoria.objects.exists())
+
+
+class DespachoConcurrenteTests(TransactionTestCase):
+    # Django necesita truncado en cascada en la BD temporal por las tablas históricas sin modelo.
+    available_apps = [app.name for app in apps.get_app_configs()]
+
+    @skipUnlessDBFeature("has_select_for_update")
+    def test_dos_despachos_no_consumen_la_ultima_unidad(self):
+        grupo = Group.objects.create(name=BODEGUERO)
+        clientes = []
+        for indice in range(2):
+            usuario = get_user_model().objects.create_user(username=f"bodega-concurrente-{indice}")
+            usuario.groups.add(grupo)
+            cliente = Client()
+            cliente.force_login(usuario)
+            clientes.append(cliente)
+        categoria = Categoria.objects.create(nombre="Refrigeración")
+        articulo = Articulo.objects.create(
+            sku="REF-CONCURRENTE", descripcion="Filtro", categoria=categoria, stock_fisico=1, precio_lista=125,
+        )
+        obras = [
+            Obra.objects.create(nombre=f"Obra concurrente {indice}")
+            for indice in range(2)
+        ]
+        inicio = Barrier(2, timeout=15)
+
+        def despachar(cliente, obra):
+            try:
+                inicio.wait()
+                return cliente.post(reverse("procesar_despacho"), {
+                    "articulo": articulo.pk, "obra": obra.pk, "cantidad": 1,
+                }).status_code
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as ejecutor:
+            respuestas = [ejecutor.submit(despachar, cliente, obra) for cliente, obra in zip(clientes, obras)]
+            self.assertEqual([respuesta.result(timeout=30) for respuesta in respuestas], [302, 302])
+        articulo.refresh_from_db()
+        self.assertEqual(articulo.stock_fisico, 0)
+        self.assertEqual(Despacho.objects.filter(articulo=articulo).count(), 1)
+        self.assertEqual(MovimientoCardex.objects.filter(articulo=articulo).count(), 1)
+        self.assertEqual(EnvioCardex.objects.filter(movimiento__articulo=articulo).count(), 1)
 
 
 class RecepcionDespachoTests(TestCase):

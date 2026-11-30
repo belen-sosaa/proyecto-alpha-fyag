@@ -356,6 +356,13 @@ class MovimientoCardex(RegistroInalterable):
             raise ValidationError({"proveedor": "Selecciona el proveedor de la devolución."})
 
 
+class EnvioCardex(models.Model):
+    movimiento = models.OneToOneField(MovimientoCardex, on_delete=models.PROTECT, primary_key=True)
+    documento = models.TextField()
+    intentos = models.PositiveIntegerField(default=0)
+    proximo_intento = models.DateTimeField(db_index=True)
+
+
 class BitacoraAuditoria(RegistroInalterable):
     nombre_registro = "La bitácora"
 

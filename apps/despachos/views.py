@@ -12,7 +12,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from apps.bodega.models import Articulo, BitacoraAuditoria, MovimientoCardex, Obra
-from apps.bodega.respaldo import documento_cardex, guardar_respaldo_cardex
+from apps.bodega.respaldo import documento_cardex, encolar_respaldo_cardex
 from apps.empleados.contexto import contexto_operativo
 from apps.empleados.decorators import facultad_requerida
 from apps.empleados.roles import ADMIN_BODEGA
@@ -262,7 +262,7 @@ def procesar_despacho(request):
                 ),
             )
             # El respaldo se ejecuta solo si se confirma la transacción de inventario.
-            transaction.on_commit(lambda: guardar_respaldo_cardex([documento]), robust=True)
+            encolar_respaldo_cardex([documento])
     except (Articulo.DoesNotExist, Obra.DoesNotExist):
         messages.error(request, "La obra o el artículo seleccionado no existe.")
         return redirect("despachos")

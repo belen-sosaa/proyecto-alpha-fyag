@@ -96,6 +96,7 @@ urlpatterns = [
     path('bodega/uso-interno/', vista_uso_interno, name='uso_interno_crear'),
     path('bodega/ajustes/', vista_ajuste, name='ajuste_crear'),
     path('auditoria/', vista_auditoria, name='auditoria'),
+    path('auditoria/exportar/', vista_auditoria, {'exportar': True}, name='auditoria_exportar'),
     path('compras/', vista_panel_compras, name='compras'),
     path('compras/nueva/', vista_registrar_compra, name='vista_registrar_compra'),
     path('compras/<int:factura_id>/confirmar/', vista_confirmar_compra, name='vista_confirmar_compra'),

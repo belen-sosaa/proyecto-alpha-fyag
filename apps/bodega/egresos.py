@@ -15,7 +15,7 @@ from apps.empleados.contexto import contexto_operativo
 from apps.compras.models import EntidadComercial
 from apps.empleados.roles import ADMIN_BODEGA, GERENTE, puede, rol_principal
 from .models import Articulo, BitacoraAuditoria, MovimientoCardex
-from .respaldo import documento_cardex, guardar_respaldo_cardex
+from .respaldo import documento_cardex, encolar_respaldo_cardex
 
 
 logger = logging.getLogger(__name__)
@@ -87,7 +87,7 @@ def _guardar_egreso(usuario, tipo, datos):
             movimiento, operacion=tipo.lower(), sku=articulo.sku,
             documento_referencia=movimiento.documento_referencia,
         )
-        transaction.on_commit(lambda: guardar_respaldo_cardex([respaldo]), robust=True)
+        encolar_respaldo_cardex([respaldo])
     return movimiento
 
 
@@ -296,7 +296,7 @@ def _guardar_uso_interno(usuario, datos):
             destino=destino,
             documento_referencia=movimiento.documento_referencia,
         )
-        transaction.on_commit(lambda: guardar_respaldo_cardex([respaldo]), robust=True)
+        encolar_respaldo_cardex([respaldo])
     return movimiento
 
 
@@ -350,7 +350,7 @@ def _guardar_ajuste(usuario, datos):
             variacion_stock=variacion,
             sku=articulo.sku,
         )
-        transaction.on_commit(lambda: guardar_respaldo_cardex([respaldo]), robust=True)
+        encolar_respaldo_cardex([respaldo])
     return movimiento
 
 

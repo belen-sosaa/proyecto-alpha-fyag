@@ -15,7 +15,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
 from apps.bodega.models import Articulo, BitacoraAuditoria, MovimientoCardex
-from apps.bodega.respaldo import documento_cardex, guardar_respaldo_cardex
+from apps.bodega.respaldo import documento_cardex, encolar_respaldo_cardex
 from apps.empleados.contexto import contexto_operativo
 from apps.empleados.decorators import facultad_requerida
 from apps.empleados.roles import puede
@@ -539,7 +539,7 @@ def _confirmar_ingreso_datos(usuario, datos):
             factura.save(update_fields=["estado_ingreso"])
             if documentos:
                 # Enviamos el respaldo a MongoDB después de que PostgreSQL guarde el movimiento.
-                transaction.on_commit(lambda: guardar_respaldo_cardex(documentos), robust=True)
+                encolar_respaldo_cardex(documentos)
     except FacturaCompra.DoesNotExist:
         return error_json("FACTURA_NO_ENCONTRADA", "La factura no existe.", 404)
     except StockFueraDeRango as error:
