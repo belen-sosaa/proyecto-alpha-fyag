@@ -326,6 +326,11 @@ def _guardar_ajuste(usuario, datos):
             usuario=usuario,
             stock_resultante=articulo.stock_fisico,
             justificacion=justificacion_cardex,
+            conteo_origen=datos.get("conteo_origen"),
+            obra=datos.get("obra"),
+            proveedor=datos.get("proveedor"),
+            costo_unitario=datos.get("costo_unitario", articulo.costo_promedio),
+            documento_referencia=datos.get("documento_referencia", ""),
         )
         BitacoraAuditoria.objects.create(
             usuario=usuario,
@@ -340,6 +345,8 @@ def _guardar_ajuste(usuario, datos):
                 "cantidad": cantidad,
                 "variacion_stock": variacion,
                 "stock_fisico": articulo.stock_fisico,
+                "conteo_origen_id": movimiento.conteo_origen_id,
+                "movimiento_original_id": datos.get("movimiento_original_id"),
             },
             detalle=justificacion_cardex,
         )
@@ -349,6 +356,8 @@ def _guardar_ajuste(usuario, datos):
             sentido=sentido,
             variacion_stock=variacion,
             sku=articulo.sku,
+            conteo_origen_id=movimiento.conteo_origen_id,
+            movimiento_original_id=datos.get("movimiento_original_id"),
         )
         transaction.on_commit(lambda: guardar_respaldo_cardex([respaldo]), robust=True)
     return movimiento

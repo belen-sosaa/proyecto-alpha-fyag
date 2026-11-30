@@ -14,14 +14,15 @@
   {% endif %}
   <div class="tabla-desplazable inventario-tabla" role="region" aria-label="Movimientos del Cardex" tabindex="0">
     <table>
-      <thead><tr>{% for columna in columnas %}<th scope="col">{{ columna }}</th>{% endfor %}</tr></thead>
+      <thead><tr><th scope="col">Registro</th>{% for columna in columnas %}<th scope="col">{{ columna }}</th>{% endfor %}</tr></thead>
       <tbody>
-        {% for fila in filas %}
+        {% for fila, movimiento in filas_movimientos %}
           <tr>
+            <td><a href="{% url 'detalle_movimiento' movimiento.pk %}">Ver #{{ movimiento.pk }}</a></td>
             {% for valor in fila %}<td>{{ valor }}</td>{% endfor %}
           </tr>
         {% empty %}
-          <tr><td colspan="{{ columnas|length }}">No hay movimientos para esta consulta.</td></tr>
+          <tr><td colspan="{{ columnas|length|add:1 }}">No hay movimientos para esta consulta.</td></tr>
         {% endfor %}
       </tbody>
     </table>

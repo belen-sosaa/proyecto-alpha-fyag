@@ -9,10 +9,10 @@ from .roles import GERENTE, ADMIN_BODEGA, BODEGUERO, FINANZAS, SUPERVISOR, AUDIT
 class NavegacionAgrupadaTests(TestCase):
     def test_secciones_y_destinos_por_rol(self):
         casos = {
-            GERENTE: ({"inicio", "bodega", "finanzas", "administracion", "reportes"}, 3, 4),
-            ADMIN_BODEGA: ({"inicio", "bodega", "finanzas", "reportes"}, 3, 3),
-            BODEGUERO: ({"inicio", "bodega", "finanzas", "reportes"}, 3, 1),
-            FINANZAS: ({"inicio", "bodega", "finanzas", "reportes"}, 2, 4),
+            GERENTE: ({"inicio", "bodega", "finanzas", "administracion", "reportes"}, 3, 5),
+            ADMIN_BODEGA: ({"inicio", "bodega", "finanzas", "reportes"}, 3, 4),
+            BODEGUERO: ({"inicio", "bodega", "finanzas", "reportes"}, 3, 2),
+            FINANZAS: ({"inicio", "bodega", "finanzas", "reportes"}, 2, 5),
             SUPERVISOR: ({"inicio", "bodega"}, 1, 0),
             AUDITOR: ({"inicio", "bodega", "finanzas", "reportes"}, 2, 1),
             RRHH: ({"inicio", "administracion"}, 0, 0),

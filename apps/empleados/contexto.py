@@ -63,6 +63,7 @@ def contexto_operativo(usuario):
             ("Catálogo", "catalogo_listar", permisos["ver_catalogo"]),
         ],
         "finanzas": [
+            ("Reposición", "reposiciones", permisos["solicitar_reposicion"] or permisos["resolver_reposicion"]),
             ("Auditoría", "auditoria", visibles["auditoria"]),
             ("Compras", "compras", visibles["compras"]),
             ("Clientes y Proveedores", "entidades", permisos["gestionar_entidades"]),

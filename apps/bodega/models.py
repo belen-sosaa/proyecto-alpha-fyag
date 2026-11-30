@@ -415,3 +415,16 @@ class DetalleConteoInventario(models.Model):
     @property
     def diferencia(self):
         return self.stock_fisico - self.stock_sistema
+
+
+class RegularizacionConteo(RegistroInalterable):
+    nombre_registro = "La regularización del conteo"
+    detalle = models.OneToOneField(DetalleConteoInventario, on_delete=models.PROTECT, related_name="regularizacion")
+    movimiento = models.OneToOneField(MovimientoCardex, on_delete=models.PROTECT, related_name="regularizacion")
+
+
+class CorreccionMovimiento(RegistroInalterable):
+    nombre_registro = "La corrección del movimiento"
+    original = models.OneToOneField(MovimientoCardex, on_delete=models.PROTECT, related_name="correccion")
+    compensacion = models.OneToOneField(MovimientoCardex, on_delete=models.PROTECT, related_name="correccion_origen")
+    cantidad_correcta = models.PositiveIntegerField()

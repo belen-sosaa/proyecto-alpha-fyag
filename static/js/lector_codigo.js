@@ -9,8 +9,8 @@ const campoAlta = lector.dataset.campoDestino
   ? document.getElementById(lector.dataset.campoDestino)
   : null;
 const avisoAlta = document.getElementById("codigo-agregado");
-const articulos = document.getElementById("input-articulo");
-const seleccion = document.getElementById("articulo-escaneado");
+let articulos = document.getElementById("input-articulo");
+let seleccion = document.getElementById("articulo-escaneado");
 let lectura;
 // Guarda el controlador de la búsqueda actual para poder cancelarla al cerrar o buscar otro código.
 let consulta;
@@ -71,7 +71,7 @@ async function buscarCodigo(valor, formato) {
       return;
     }
     if (respuesta.status === 403) {
-      mensaje.textContent = "Tu rol no tiene permiso para buscar artículos de despacho.";
+      mensaje.textContent = "Tu rol no tiene permiso para buscar artículos.";
       return;
     }
 
@@ -91,6 +91,7 @@ async function buscarCodigo(valor, formato) {
       articulos.add(new Option(articulo.sku + " | " + articulo.descripcion, id));
     }
     articulos.value = id;
+    articulos.dispatchEvent(new Event("change", { bubbles: true }));
     seleccion.textContent = "Artículo seleccionado por código.";
     lector.close();
     articulos.focus();
@@ -160,7 +161,15 @@ async function iniciarCamara() {
   }
 }
 
-document.querySelector("[data-abrir-lector]").addEventListener("click", () => {
+// La delegación también reconoce los botones de las líneas agregadas a una compra.
+document.addEventListener("click", (evento) => {
+  const boton = evento.target.closest("[data-abrir-lector]");
+  if (!boton) return;
+  if (boton.dataset.selectorArticulo) {
+    const fila = boton.closest("[data-linea-compra]");
+    articulos = fila.querySelector('[name$="-articulo_id"]');
+    seleccion = fila.querySelector("[data-articulo-escaneado]");
+  }
   mensaje.textContent = "";
   codigoManual.value = "";
   lector.showModal();

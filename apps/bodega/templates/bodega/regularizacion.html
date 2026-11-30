@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block extra_head %}{% include "estilos_fichas.html" %}{% endblock %}
+{% block content %}
+<section class="ficha-operativa">
+  {% if detalle %}
+    <p>{{ detalle.articulo }} · Conteo #{{ detalle.conteo_id }}</p>
+    <p>Stock registrado al contar {{ detalle.stock_sistema }} · Cantidad contada {{ detalle.stock_fisico }} · Diferencia {{ detalle.diferencia }}</p>
+    <p>Al aprobar se aplicará esta diferencia al stock actual.</p>
+  {% else %}
+    <p>{{ movimiento.get_tipo_display }} · {{ movimiento.articulo }} · Cantidad {{ movimiento.cantidad }}</p>
+    <p>{{ movimiento.usuario }} · {{ movimiento.fecha_hora|date:"d/m/Y H:i" }} · Saldo resultante {{ movimiento.stock_resultante }}</p>
+    <p>{{ movimiento.documento_referencia }} · {{ movimiento.justificacion|default:"" }}</p>
+    {% if movimiento.obra %}<p>Obra {{ movimiento.obra }}</p>{% endif %}
+    {% if movimiento.conteo_origen and perm.ver_conteos %}<a href="{% url 'discrepancias_conteo' movimiento.conteo_origen_id %}">Ver conteo de origen</a>{% endif %}
+    {% if movimiento.correccion_origen %}<p><a href="{% url 'detalle_movimiento' movimiento.correccion_origen.original_id %}">Ver movimiento original #{{ movimiento.correccion_origen.original_id }}</a></p>{% endif %}
+    {% if movimiento.correccion %}
+      <p>Cantidad corregida {{ movimiento.correccion.cantidad_correcta }}. <a href="{% url 'detalle_movimiento' movimiento.correccion.compensacion_id %}">Ver ajuste compensatorio #{{ movimiento.correccion.compensacion_id }}</a></p>
+    {% endif %}
+  {% endif %}
+  {% if form and not movimiento.correccion %}
+    <form method="post">
+      {% csrf_token %}{{ form.as_p }}
+      <button class="boton-confirmar" type="submit">{% if detalle %}Aprobar y regularizar{% else %}Registrar corrección{% endif %}</button>
+    </form>
+  {% elif form %}
+    {{ form.non_field_errors }}
+  {% endif %}
+</section>
+{% endblock %}

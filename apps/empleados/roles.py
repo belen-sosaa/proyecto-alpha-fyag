@@ -39,6 +39,10 @@ ACCESO = {
 }
 
 FACULTADES = {
+    "solicitar_reposicion": (BODEGUERO, ADMIN_BODEGA),
+    "resolver_reposicion": (FINANZAS,),
+    "regularizar_conteo": (ADMIN_BODEGA,),
+    "corregir_movimiento": (ADMIN_BODEGA,),
     "ver_catalogo": (GERENTE, ADMIN_BODEGA, BODEGUERO, FINANZAS, AUDITOR, ADMIN_GENERAL_LEGADO),
     "emitir_oc": (FINANZAS,),
     "crear_presupuesto": (BODEGUERO, ADMIN_BODEGA),

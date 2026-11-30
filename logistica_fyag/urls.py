@@ -33,6 +33,8 @@ from apps.bodega.egresos import (
     vista_uso_interno,
 )
 from apps.bodega.views import vista_auditoria
+from apps.bodega.regularizacion import aprobar_discrepancia, detalle_movimiento
+from apps.compras.reposicion import solicitudes_reposicion, nueva_reposicion, resolver_reposicion
 from apps.compras.entidades import gestionar_entidades
 from apps.compras.views import (
     confirmar_ingreso,
@@ -75,6 +77,11 @@ from apps.despachos.views import (
 from apps.despachos.preparacion import gestionar_obras
 
 urlpatterns = [
+    path('finanzas/reposiciones/', solicitudes_reposicion, name='reposiciones'),
+    path('finanzas/reposiciones/nueva/', nueva_reposicion, name='reposicion_crear'),
+    path('finanzas/reposiciones/<int:pk>/resolver/', resolver_reposicion, name='reposicion_resolver'),
+    path('bodega/conteos/detalles/<int:detalle_id>/regularizar/', aprobar_discrepancia, name='regularizar_discrepancia'),
+    path('reportes/movimientos/<int:movimiento_id>/', detalle_movimiento, name='detalle_movimiento'),
     path('admin/', admin.site.urls),
     path("reportes/", include("apps.reportes.urls")),
     path("administracion/recursos-humanos/", include("apps.empleados.urls")),

@@ -72,7 +72,7 @@ def reporte_cardex(request, formato=None):
     contexto = _navigation_context(request)
     contexto.update(
         titulo_panel="Cardex de materiales", report_type="cardex", formulario=formulario,
-        pagina=pagina, filas=filas, columnas=CARDEX_COLUMNAS, filtros_validos=valido,
+        pagina=pagina, filas=filas, filas_movimientos=list(zip(filas, pagina.object_list)), columnas=CARDEX_COLUMNAS, filtros_validos=valido,
     )
     return render(request, "reportes/reporte_cardex.html", contexto)
 

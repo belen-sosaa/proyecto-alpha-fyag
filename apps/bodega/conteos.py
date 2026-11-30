@@ -144,12 +144,13 @@ def nuevo_conteo(request):
 def vista_discrepancias(request, conteo_id, formato=None):
     conteo = get_object_or_404(ConteoInventario.objects.select_related("usuario"), pk=conteo_id)
     # El reporte enfoca la revisión en las diferencias. Todas las líneas del conteo siguen guardadas.
-    detalles = conteo.detalles.filter(DISCREPANCIA).select_related("articulo").order_by("pk")
+    detalles = conteo.detalles.filter(DISCREPANCIA).select_related("articulo", "regularizacion__movimiento__usuario").order_by("pk")
     if formato:
         titulo = f"Discrepancias del conteo #{conteo.pk}"
-        columnas = ("Artículo", "Stock del sistema", "Cantidad contada", "Diferencia")
+        columnas = ("Artículo", "Stock del sistema", "Cantidad contada", "Diferencia", "Ajuste Cardex")
         filas = [
-            (str(detalle.articulo), detalle.stock_sistema, detalle.stock_fisico, detalle.diferencia)
+            (str(detalle.articulo), detalle.stock_sistema, detalle.stock_fisico, detalle.diferencia,
+             detalle.regularizacion.movimiento_id if hasattr(detalle, "regularizacion") else "Pendiente")
             for detalle in detalles
         ]
         datos = {"conteo": conteo.pk, "observacion": conteo.observacion}
