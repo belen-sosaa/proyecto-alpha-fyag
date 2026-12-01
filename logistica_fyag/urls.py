@@ -24,7 +24,6 @@ from apps.bodega.conteos import (
     vista_conteos,
     vista_discrepancias,
 )
-<<<<<<< HEAD
 from apps.bodega.egresos import (
     registrar_ajuste,
     registrar_egreso,
@@ -33,12 +32,11 @@ from apps.bodega.egresos import (
     vista_egreso,
     vista_uso_interno,
 )
-from apps.bodega.views import vista_bodega
-=======
-from apps.bodega.egresos import registrar_egreso, vista_egreso
-from apps.bodega.views import vista_auditoria, vista_cardex
->>>>>>> 65fe62c (feat(ui): refinar modo oscuro, impresion, efectos de panel y guias)
+from apps.bodega.views import vista_auditoria
+from apps.bodega.regularizacion import aprobar_discrepancia, detalle_movimiento
+from apps.compras.reposicion import solicitudes_reposicion, nueva_reposicion, resolver_reposicion
 from apps.compras.entidades import gestionar_entidades
+from apps.reportes.views import reporte_cardex
 from apps.compras.views import (
     confirmar_ingreso,
     consultar_ultimos_precios,
@@ -70,6 +68,7 @@ from apps.catalogo.views import (
 )
 from apps.despachos.views import (
     articulo_por_codigo,
+    anular_despacho,
     comprobante_despacho,
     descargar_comprobante_despacho,
     obras_buscar,
@@ -80,6 +79,11 @@ from apps.despachos.views import (
 from apps.despachos.preparacion import gestionar_obras
 
 urlpatterns = [
+    path('finanzas/reposiciones/', solicitudes_reposicion, name='reposiciones'),
+    path('finanzas/reposiciones/nueva/', nueva_reposicion, name='reposicion_crear'),
+    path('finanzas/reposiciones/<int:pk>/resolver/', resolver_reposicion, name='reposicion_resolver'),
+    path('bodega/conteos/detalles/<int:detalle_id>/regularizar/', aprobar_discrepancia, name='regularizar_discrepancia'),
+    path('reportes/movimientos/<int:movimiento_id>/', detalle_movimiento, name='detalle_movimiento'),
     path('admin/', admin.site.urls),
     path("reportes/", include("apps.reportes.urls")),
     path("administracion/recursos-humanos/", include("apps.empleados.urls")),
@@ -90,7 +94,7 @@ urlpatterns = [
     path('operaciones/', RedirectView.as_view(pattern_name='inicio', query_string=True)),
     path('bodega/', vista_panel_operativo, name='bodega_web'),
     path('bodega/inventario/', RedirectView.as_view(pattern_name='catalogo_listar', query_string=True), name='inventario'),
-    path('bodega/cardex/', RedirectView.as_view(pattern_name='reportes:cardex', query_string=True), name='cardex'),
+    path('bodega/cardex/', reporte_cardex, name='cardex'),
     path('bodega/conteos/', vista_conteos, name='conteos'),
     path('bodega/conteos/nuevo/', nuevo_conteo, name='nuevo_conteo'),
     path('bodega/conteos/<int:conteo_id>/', vista_discrepancias, name='discrepancias_conteo'),
@@ -98,15 +102,11 @@ urlpatterns = [
     path('bodega/conteos/<int:conteo_id>/exportar/pdf/', vista_discrepancias, {"formato": "pdf"}, name='discrepancias_conteo_pdf'),
     path('bodega/mermas/', vista_egreso, {'tipo': 'MERMA'}, name='merma_crear'),
     path('bodega/devoluciones/', vista_egreso, {'tipo': 'DEVOLUCION'}, name='devolucion_crear'),
-<<<<<<< HEAD
     path('bodega/uso-interno/', vista_uso_interno, name='uso_interno_crear'),
     path('bodega/ajustes/', vista_ajuste, name='ajuste_crear'),
-    path('auditoria/', vista_bodega, {'modulo': 'auditoria'}, name='auditoria'),
-    path('compras/', vista_bodega, {'modulo': 'compras'}, name='compras'),
-=======
     path('auditoria/', vista_auditoria, name='auditoria'),
+    path('auditoria/exportar/', vista_auditoria, {'exportar': True}, name='auditoria_exportar'),
     path('compras/', vista_panel_compras, name='compras'),
->>>>>>> 65fe62c (feat(ui): refinar modo oscuro, impresion, efectos de panel y guias)
     path('compras/nueva/', vista_registrar_compra, name='vista_registrar_compra'),
     path('compras/<int:factura_id>/confirmar/', vista_confirmar_compra, name='vista_confirmar_compra'),
     path('catalogo/<int:pk>/precios/excel/', exportar_precios_excel, name='articulo_exportar_precios_excel'),
@@ -137,13 +137,16 @@ urlpatterns = [
         name='descargar_comprobante_despacho',
     ),
     path('despachos/<int:despacho_id>/recepcion/', registrar_recepcion, name='registrar_recepcion'),
+    path('despachos/<int:despacho_id>/anular/', anular_despacho, name='anular_despacho'),
     path('mobile/', RedirectView.as_view(pattern_name='despachos', query_string=True), name='bodega_mobile'),
     path('obras/buscar/', obras_buscar, name="obras_buscar"),
+    path('despacho/api/obras/', obras_buscar, name="api_obras_buscar"),
     path('obras/', gestionar_obras, name='obras'),
     path('obras/nueva/', gestionar_obras, {'nueva': True}, name='obra_crear'),
     path('obras/<int:pk>/', gestionar_obras, name='obra_editar'),
     path('despacho/procesar/', procesar_despacho, name='procesar_despacho'),
     path('api/proveedores/', listar_proveedores, name='listar_proveedores'),
+    path('despacho/api/articulo-codigo/', articulo_por_codigo, name='api_articulo_por_codigo'),
     path('api/articulos/<int:articulo_id>/ultimos-precios/', consultar_ultimos_precios, name='api_ultimos_precios'),
     path('api/facturas/', registrar_factura, name='registrar_factura'),
     path('api/ingresos/', confirmar_ingreso, name='confirmar_ingreso'),

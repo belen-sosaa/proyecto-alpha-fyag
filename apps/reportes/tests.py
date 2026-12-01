@@ -318,6 +318,69 @@ class ReportesTests(TestCase):
         for ruta in ("cardex", "cardex_excel", "cardex_pdf"):
             self.assertEqual(self.client.get(reverse(f"reportes:{ruta}")).status_code, 403)
 
+    def test_cardex_bodega_filtra_muestra_y_exporta_todos_los_tipos(self):
+        referencias = {}
+        for tipo, _ in MovimientoCardex.Tipo.choices:
+            datos = {
+                "tipo": tipo,
+                "cantidad": 1,
+                "articulo": self.articulo,
+                "usuario": self.usuarios[AUDITOR],
+                "stock_resultante": 11,
+                "documento_referencia": f"TIPO-{tipo}",
+            }
+            if tipo in (MovimientoCardex.Tipo.MERMA, MovimientoCardex.Tipo.DEVOLUCION):
+                datos["justificacion"] = "Prueba de tipo de movimiento"
+            if tipo == MovimientoCardex.Tipo.DEVOLUCION:
+                datos["proveedor"] = self.proveedor
+            MovimientoCardex.objects.create(**datos)
+            referencias[tipo] = f"TIPO-{tipo}"
+
+        self.login_as(GERENTE)
+        url_bodega = reverse("cardex")
+        respuesta = self.client.get(url_bodega)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.wsgi_request.path, "/bodega/cardex/")
+        for tipo, etiqueta in MovimientoCardex.Tipo.choices:
+            with self.subTest(tipo=tipo):
+                self.assertContains(respuesta, referencias[tipo])
+                self.assertContains(respuesta, etiqueta)
+
+                filtrado = self.client.get(url_bodega, {"tipo": tipo})
+                self.assertEqual(filtrado.status_code, 200)
+                self.assertContains(filtrado, referencias[tipo])
+                for otro_tipo, otra_referencia in referencias.items():
+                    if otro_tipo != tipo:
+                        self.assertNotContains(filtrado, otra_referencia)
+
+        excel = self.client.get(reverse("reportes:cardex_excel"))
+        hoja = load_workbook(BytesIO(excel.content)).active
+        filas_excel = {
+            (hoja.cell(fila, 2).value, hoja.cell(fila, 10).value)
+            for fila in range(7, hoja.max_row + 1)
+        }
+        for tipo, etiqueta in MovimientoCardex.Tipo.choices:
+            self.assertIn((etiqueta, referencias[tipo]), filas_excel)
+
+        pdf = self.client.get(reverse("reportes:cardex_pdf"))
+        texto_pdf = "\n".join(
+            pagina.extract_text() or ""
+            for pagina in PdfReader(BytesIO(pdf.content)).pages
+        )
+        for tipo, _ in MovimientoCardex.Tipo.choices:
+            self.assertIn(referencias[tipo], texto_pdf)
+
+    def test_rutas_documentadas_de_busqueda_de_despacho_responden(self):
+        self.login_as(BODEGUERO)
+        self.assertEqual(
+            self.client.get(reverse("api_obras_buscar"), {"q": "Obra"}).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(reverse("api_articulo_por_codigo"), {"codigo": "invalido"}).status_code,
+            404,
+        )
+
     def test_bodeguero_no_ve_costos_en_html_excel_pdf(self):
         self.login_as(BODEGUERO)
         page = self.client.get(reverse("reportes:inventario"))

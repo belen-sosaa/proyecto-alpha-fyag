@@ -5,7 +5,7 @@ from django import forms
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db import DatabaseError, transaction
+from django.db import DatabaseError
 from django.db.models import Count, F, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -18,6 +18,7 @@ from apps.empleados.roles import puede
 from apps.reportes.utils.export_excel import export_workbook
 from apps.reportes.utils.export_pdf import export_pdf
 from .models import Articulo, BitacoraAuditoria, ConteoInventario, DetalleConteoInventario
+from .views import _guardar_conteo
 
 
 logger = logging.getLogger(__name__)
@@ -46,39 +47,6 @@ class ObservacionConteoForm(forms.Form):
     observacion = forms.CharField(
         label="Observación", required=False, widget=forms.Textarea(attrs={"rows": 3}),
     )
-
-
-def _guardar_conteo(usuario, lineas, observacion):
-    # El conteo deja evidencia de lo que había en bodega. Los ajustes de inventario se hacen por separado.
-    cantidades = dict(lineas)
-    if len(cantidades) != len(lineas):
-        raise ValidationError("Ingresa cada artículo una sola vez por conteo.")
-
-    with transaction.atomic():
-        # Captura los saldos con el mismo bloqueo que usan los movimientos de stock.
-        saldos = dict(
-            Articulo.objects.select_for_update().filter(pk__in=cantidades)
-            .order_by("pk").values_list("pk", "stock_fisico")
-        )
-        if len(saldos) != len(cantidades):
-            raise ValidationError("Uno de los artículos del conteo ya no está disponible.")
-        conteo = ConteoInventario.objects.create(usuario=usuario, observacion=observacion)
-        detalles = DetalleConteoInventario.objects.bulk_create([
-            DetalleConteoInventario(
-                conteo=conteo, articulo_id=articulo_id, stock_sistema=saldos[articulo_id],
-                stock_fisico=cantidad,
-            )
-            for articulo_id, cantidad in lineas
-        ])
-        BitacoraAuditoria.objects.create(
-            usuario=usuario, accion="CREAR", entidad="ConteoInventario", id_registro=conteo.pk,
-            valor_nuevo={
-                "articulos": len(detalles),
-                "discrepancias": sum(detalle.diferencia != 0 for detalle in detalles),
-            },
-            detalle=f"Conteo físico #{conteo.pk} registrado.",
-        )
-    return conteo, detalles
 
 
 def _contexto_conteos(usuario, titulo, **datos):
@@ -144,12 +112,13 @@ def nuevo_conteo(request):
 def vista_discrepancias(request, conteo_id, formato=None):
     conteo = get_object_or_404(ConteoInventario.objects.select_related("usuario"), pk=conteo_id)
     # El reporte enfoca la revisión en las diferencias. Todas las líneas del conteo siguen guardadas.
-    detalles = conteo.detalles.filter(DISCREPANCIA).select_related("articulo").order_by("pk")
+    detalles = conteo.detalles.filter(DISCREPANCIA).select_related("articulo", "regularizacion__movimiento__usuario").order_by("pk")
     if formato:
         titulo = f"Discrepancias del conteo #{conteo.pk}"
-        columnas = ("Artículo", "Stock del sistema", "Cantidad contada", "Diferencia")
+        columnas = ("Artículo", "Stock del sistema", "Cantidad contada", "Diferencia", "Ajuste Cardex")
         filas = [
-            (str(detalle.articulo), detalle.stock_sistema, detalle.stock_fisico, detalle.diferencia)
+            (str(detalle.articulo), detalle.stock_sistema, detalle.stock_fisico, detalle.diferencia,
+             detalle.regularizacion.movimiento_id if hasattr(detalle, "regularizacion") else "Pendiente")
             for detalle in detalles
         ]
         datos = {"conteo": conteo.pk, "observacion": conteo.observacion}

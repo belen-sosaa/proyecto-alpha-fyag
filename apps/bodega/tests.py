@@ -33,6 +33,7 @@ from apps.empleados.roles import (
     RRHH,
     SIN_ROL,
     SUPERVISOR,
+    TECNICO,
     claves_de,
     permisos_de,
     puede,
@@ -44,7 +45,10 @@ class RolesTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.usuarios = {}
-        for rol in (GERENTE, ADMIN_TI, ADMIN_BODEGA, BODEGUERO, FINANZAS, SUPERVISOR, AUDITOR, RRHH):
+        for rol in (
+            GERENTE, ADMIN_TI, ADMIN_BODEGA, BODEGUERO, FINANZAS,
+            SUPERVISOR, TECNICO, AUDITOR, RRHH,
+        ):
             grupo = Group.objects.create(name=rol)
             usuario = get_user_model().objects.create_user(username=f"usuario_{grupo.pk}")
             usuario.groups.add(grupo)
@@ -84,7 +88,7 @@ class RolesTests(TestCase):
         ):
             with self.subTest(ruta=ruta):
                 self.assertEqual(self.client.get(reverse(ruta)).status_code, 200)
-        self.assertRedirects(self.client.get(reverse("cardex")), reverse("reportes:cardex"))
+        self.assertEqual(self.client.get(reverse("cardex")).status_code, 200)
 
     def test_bodeguero_puede_crear_presupuesto_desde_compras(self):
         usuario = self.usuarios[BODEGUERO]
@@ -142,11 +146,12 @@ class RolesTests(TestCase):
             with self.subTest(rol=rol):
                 self.client.force_login(self.usuarios[rol])
                 respuesta = self.client.get(reverse("bodega_web"))
-                self.assertNotContains(respuesta, 'id="existencias"')
+                if rol == ADMIN_TI:
+                    self.assertNotContains(respuesta, 'id="existencias"')
                 self.assertNotContains(respuesta, 'href="' + reverse("articulo_crear") + '"')
                 if rol == FINANZAS:
                     self.assertContains(respuesta, f'href="{reverse("finanzas")}"')
-                    self.assertContains(respuesta, f'href="{reverse("compras")}"')
+                    self.assertContains(self.client.get(reverse("finanzas")), f'href="{reverse("compras")}"')
                 else:
                     self.assertNotContains(respuesta, f'href="{reverse("finanzas")}"')
                     self.assertNotContains(respuesta, f'href="{reverse("catalogo_listar")}"')
@@ -164,7 +169,7 @@ class RolesTests(TestCase):
         )
 
         bodega = self.client.get(reverse("bodega_web"))
-        for ruta in ("bodega_web", "despachos", "catalogo_listar", "auditoria", "compras", "finanzas"):
+        for ruta in ("bodega_web", "despachos", "catalogo_listar", "finanzas"):
             self.assertContains(bodega, f'href="{reverse(ruta)}"')
         self.assertNotContains(bodega, "Evento de prueba")
         self.assertContains(self.client.get(reverse("auditoria")), "Evento de prueba")
@@ -188,9 +193,20 @@ class RolesTests(TestCase):
                 self.assertEqual(self.client.get(reverse("obras_buscar"), {"q": "Edi"}).status_code, 403)
 
     def test_cardex_muestra_valores_de_auditoria_y_protege_costos(self):
+        categoria = Categoria.objects.create(nombre="Cardex")
+        articulo = Articulo.objects.create(
+            sku="CARD-TEST", descripcion="Insumo de prueba", categoria=categoria,
+            stock_fisico=1,
+        )
+        MovimientoCardex.objects.create(
+            tipo=MovimientoCardex.Tipo.AJUSTE, cantidad=1, articulo=articulo,
+            usuario=self.usuarios[ADMIN_BODEGA], stock_resultante=1,
+            documento_referencia="MOVIMIENTO-CARDEX",
+        )
         BitacoraAuditoria.objects.create(
             usuario=self.usuarios[ADMIN_BODEGA], accion="EDITAR", entidad="Articulo", id_registro=1,
             valor_anterior={"stock_fisico": 10}, valor_nuevo={"stock_fisico": 8},
+            detalle="SOLO-AUDITORIA",
         )
         BitacoraAuditoria.objects.create(
             usuario=self.usuarios[FINANZAS], accion="COMPRA", entidad="FacturaCompra", id_registro=1,
@@ -199,7 +215,11 @@ class RolesTests(TestCase):
         url = reverse("cardex")
         destino = reverse("reportes:cardex")
         self.client.force_login(self.usuarios[AUDITOR])
-        self.assertRedirects(self.client.get(url), destino)
+        respuesta = self.client.get(url)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.wsgi_request.resolver_match.func.__name__, "reporte_cardex")
+        self.assertContains(respuesta, "MOVIMIENTO-CARDEX")
+        self.assertNotContains(respuesta, "SOLO-AUDITORIA")
         self.assertEqual(self.client.get(destino).status_code, 200)
         self.client.force_login(self.usuarios[FINANZAS])
         self.assertEqual(self.client.get(destino).status_code, 200)
@@ -316,7 +336,8 @@ class RolesTests(TestCase):
         for rol in (BODEGUERO, ADMIN_BODEGA):
             with self.subTest(rol=rol):
                 articulo = Articulo.objects.create(
-                    sku=rol, descripcion="Insumo de prueba", categoria=categoria, stock_fisico=10,
+                    sku=rol, descripcion="Insumo de prueba", categoria=categoria,
+                    stock_fisico=10, precio_lista=125,
                 )
                 usuario = self.usuarios[rol]
                 self.client.force_login(usuario)
@@ -330,13 +351,20 @@ class RolesTests(TestCase):
                 )
 
                 respuesta = self.client.post(reverse("procesar_despacho"), {
-                    "articulo": articulo.pk, "obra": obra.pk, "cantidad": 3,
+                    "articulo": articulo.pk,
+                    "obra": obra.pk,
+                    "cantidad": 3,
+                    "receptor_asignado": self.usuarios[SUPERVISOR].pk,
                 })
 
                 self.assertRedirects(respuesta, reverse("despachos"))
                 articulo.refresh_from_db()
-                self.assertEqual(articulo.stock_fisico, 7)
-                self.assertTrue(Despacho.objects.filter(articulo=articulo, usuario=usuario, cantidad=3).exists())
+                self.assertEqual(articulo.stock_fisico, 10)
+                despacho = Despacho.objects.get(articulo=articulo, usuario=usuario, cantidad=3)
+                self.assertEqual(despacho.estado, Despacho.Estado.PENDIENTE_FIRMA)
+                self.assertEqual(despacho.receptor_asignado, self.usuarios[SUPERVISOR])
+                self.assertTrue(despacho.detalles.filter(articulo=articulo, cantidad=3).exists())
+                self.assertFalse(MovimientoCardex.objects.filter(articulo=articulo).exists())
 
 
 class AccesoRUTTests(TestCase):
@@ -376,6 +404,8 @@ class AccesoRUTTests(TestCase):
         self.assertContains(respuesta, "js/formato_rut.js")
         self.assertIsNotNone(finders.find("js/formato_rut.js"))
         self.assertNotContains(respuesta, 'name="destino"')
+        self.assertEqual(self.client.get("/static/js/formato_rut.js").status_code, 200)
+        self.assertEqual(self.client.get("/static/images/logo_fyag.png").status_code, 200)
 
     def test_login_respeta_el_destino_original_del_enlace(self):
         url = reverse("articulo_crear")

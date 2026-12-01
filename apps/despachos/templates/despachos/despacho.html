@@ -34,7 +34,7 @@
     @media (min-width: 900px) {
       .despacho-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; }
     }
-    {% if comprobante %}
+    {% if puede_imprimir %}
       @media print {
         body, #comprobante-despacho { background: white; }
         .cabecera-operativa, .menu-operativo, .fondo-menu, .mensaje,
@@ -71,8 +71,23 @@
           <dt>Fecha de despacho</dt><dd>{{ comprobante.fecha_despacho|date:"d/m/Y H:i" }}</dd>
           <dt>Obra</dt><dd>{{ comprobante.obra.nombre|default:"Sin obra registrada" }}</dd>
           {% include "despachos/datos_aplicados.html" with despacho=comprobante %}
-          <dt>Artículo</dt><dd>{{ comprobante.articulo.sku }} · {{ comprobante.articulo.descripcion }}</dd>
-          <dt>Cantidad</dt><dd>{{ comprobante.cantidad }} {{ comprobante.articulo.unidad_medida }}</dd>
+          <dt>Receptor asignado</dt>
+          <dd>{% if comprobante.receptor_asignado %}{{ comprobante.receptor_asignado.get_full_name|default:comprobante.receptor_asignado.username }}{% else %}No asignado{% endif %}</dd>
+          <dt>Artículos</dt>
+          <dd>
+            <ul>
+              {% for detalle in comprobante.detalles.all %}
+                <li>{{ detalle.articulo.sku }} · {{ detalle.articulo.descripcion }} — {{ detalle.cantidad }} {{ detalle.articulo.unidad_medida }}</li>
+              {% empty %}
+                {% if comprobante.articulo_id %}
+                  <li>{{ comprobante.articulo.sku }} · {{ comprobante.articulo.descripcion }} — {{ comprobante.cantidad }} {{ comprobante.articulo.unidad_medida }}</li>
+                {% else %}
+                  <li>Sin líneas registradas</li>
+                {% endif %}
+              {% endfor %}
+            </ul>
+          </dd>
+          <dt>Estado</dt><dd>{{ comprobante.get_estado_display }}</dd>
           <dt>Despachado por</dt><dd>{{ comprobante.usuario.get_full_name|default:comprobante.usuario.username }}</dd>
           {% if recepcion_firmada %}
             <dt>Recibido por</dt><dd>{{ recepcion_firmada.nombre_receptor }}</dd>
@@ -92,10 +107,10 @@
       </article>
     {% endtimezone %}
     <div class="comprobante-despacho firma-acciones">
-      {% if recepcion_firmada %}
+      {% if puede_imprimir and recepcion_firmada %}
         <a class="boton" href="{% url 'descargar_comprobante_despacho' comprobante.pk %}">Descargar PDF firmado</a>
+        <button type="button" class="boton boton-secundario" onclick="window.print()">Imprimir</button>
       {% endif %}
-      <button type="button" class="boton boton-secundario" onclick="window.print()">Imprimir</button>
     </div>
     {% if form_firma %}
       <form method="post" action="{% url 'registrar_recepcion' comprobante.pk %}"
@@ -115,6 +130,15 @@
         <noscript>Activa JavaScript para firmar en esta pantalla.</noscript>
       </form>
     {% endif %}
+    {% if puede_anular %}
+      <form method="post" action="{% url 'anular_despacho' comprobante.pk %}"
+            class="comprobante-despacho despacho-formulario">
+        {% csrf_token %}
+        <label for="motivo-anulacion">Motivo de anulación</label>
+        <textarea id="motivo-anulacion" name="motivo" required maxlength="2000"></textarea>
+        <button type="submit" class="boton boton-secundario">Anular despacho pendiente</button>
+      </form>
+    {% endif %}
   {% else %}
     <div {% if perm.despachar %}class="despacho-grid"{% endif %}>
       {% if perm.despachar %}
@@ -129,15 +153,28 @@
               <li class="despacho-registro">
                 <strong>Despacho #{{ despacho.pk }}</strong>
                 <p><time datetime="{{ despacho.fecha_despacho|date:'c' }}">{{ despacho.fecha_despacho|date:'d/m/Y H:i' }}</time></p>
-                <p>{{ despacho.articulo.sku }} · {{ despacho.articulo.descripcion }}</p>
+                {% if despacho.estado == "PENDIENTE_FIRMA" %}
+                  <span class="badge badge-warning">Pendiente de firma</span>
+                {% elif despacho.estado == "CONFIRMADO" %}
+                  <span class="badge badge-success">Confirmado</span>
+                {% else %}
+                  <span class="badge badge-secondary">Anulado</span>
+                {% endif %}
+                <ul>
+                  {% for detalle in despacho.detalles.all %}
+                    <li>{{ detalle.articulo.sku }} · {{ detalle.articulo.descripcion }} × {{ detalle.cantidad }} {{ detalle.articulo.unidad_medida }}</li>
+                  {% empty %}
+                    {% if despacho.articulo_id %}<li>{{ despacho.articulo.sku }} · {{ despacho.articulo.descripcion }} × {{ despacho.cantidad }}</li>{% endif %}
+                  {% endfor %}
+                </ul>
                 <dl>
                   <dt>Obra</dt><dd>{{ despacho.obra.nombre|default:"Sin obra registrada" }}</dd>
-                  <dt>Cantidad</dt><dd>{{ despacho.cantidad }} {{ despacho.articulo.unidad_medida }}</dd>
+                  <dt>Receptor asignado</dt><dd>{% if despacho.receptor_asignado %}{{ despacho.receptor_asignado.get_full_name|default:despacho.receptor_asignado.username }}{% else %}No asignado{% endif %}</dd>
                   <dt>Despachado por</dt><dd>{{ despacho.usuario.get_full_name|default:despacho.usuario.username }}</dd>
                   <dt>Recepción</dt><dd>{% if despacho.recepcion %}Firmada por {{ despacho.recepcion.nombre_receptor }}{% else %}Pendiente de firma{% endif %}</dd>
                 </dl>
                 <a class="boton boton-secundario" href="{% url 'comprobante_despacho' despacho.pk %}">
-                  {% if recepcion and not despacho.recepcion %}Revisar y firmar{% else %}Ver comprobante{% endif %}
+                  {% if despacho.estado == "PENDIENTE_FIRMA" and despacho.receptor_asignado_id == user.pk %}Revisar y firmar{% else %}Ver despacho{% endif %}
                 </a>
               </li>
             {% empty %}
@@ -159,9 +196,10 @@
 
 {% block extra_js %}
   {% if form_firma %}
-    <script src="{% static 'js/firma_despacho.js' %}?v=20261129-3" defer></script>
+    <script src="{% static 'js/firma_despacho.js' %}?v=20261129-4" defer></script>
   {% endif %}
   {% if perm.despachar and not comprobante %}
+    <script src="{% static 'js/despacho_items.js' %}" defer></script>
     <script src="{% static 'js/obra_auto.js' %}" defer></script>
   {% endif %}
 {% endblock %}

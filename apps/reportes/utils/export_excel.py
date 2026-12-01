@@ -29,7 +29,7 @@ def _filters_text(filters):
         "tipo_documento": "Tipo documento", "tipo": "Tipo",
         "obra": "Obra", "categoria": "Categoría",
         "usuario": "Usuario", "conteo": "Conteo", "observacion": "Observación",
-        "estado": "Estado", "estado_stock": "Estado stock", "q": "Búsqueda",
+        "estado": "Estado", "estado_stock": "Estado stock", "q": "Búsqueda", "evento": "Evento",
     }
     items = []
     for key, label in names.items():

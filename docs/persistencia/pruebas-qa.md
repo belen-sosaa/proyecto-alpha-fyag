@@ -22,7 +22,7 @@ El comando verifica el ID real de Neon antes de ejecutar las migraciones. La car
 | Dos categorías y tres artículos | Busca `QA-FYAG` en el catálogo. El conjunto incluye un artículo con saldo normal, uno crítico y uno sin existencias. |
 | Dos proveedores y cinco facturas históricas | Consulta **Últimos precios** del artículo `QA-FYAG-FILTRO`. Los tres folios esperados son `QA-FYAG-05`, `QA-FYAG-04` y `QA-FYAG-03`. Las facturas son históricas y sus unidades no se suman al stock de prueba al cargar el conjunto. |
 | Tres fichas técnicas en MongoDB | Revisa la colección `especificaciones_insumos` en `fyag_logistica_qa`. Cada documento usa como `_id` el ID del artículo correspondiente en PostgreSQL. |
-| Respaldo de movimientos | Tras confirmar una merma, devolución, ingreso o despacho de prueba, busca el ID del movimiento como texto en `fyag_logistica_qa.respaldo_cardex`. |
+| Respaldo de movimientos | Tras confirmar una merma, devolución, ingreso o despacho de prueba, ejecuta `procesar_cardex_mongo` con la configuración de QA y busca el ID del movimiento como texto en `fyag_logistica_qa.cardex`. |
 
 ## Comprobaciones de autenticación y persistencia
 
@@ -31,7 +31,7 @@ El comando verifica el ID real de Neon antes de ejecutar las migraciones. La car
 - Con una sesión autorizada y un token CSRF válido, registra una factura con `POST /api/facturas/` y confirma su ingreso con `POST /api/ingresos/`. Comprueba que el saldo, el movimiento y la bitácora queden guardados en PostgreSQL (Neon). Repite la confirmación y comprueba que devuelva `409`.
 - Envía `POST /api/conteos/` con un artículo que tenga una diferencia. Comprueba que se guarden la cantidad encontrada y el saldo de sistema capturado bajo bloqueo, y que la diferencia se calcule a partir de ambos valores.
 - Comprueba el autocompletado en `GET /catalogo/api/autocompletar/`, la búsqueda de obras en `GET /despacho/api/obras/` y la consulta por código en `GET /despacho/api/articulo-codigo/`.
-- Comprueba que MongoDB Atlas almacene las fichas técnicas en `especificaciones_insumos` y el respaldo de movimientos en `respaldo_cardex`. Con MongoDB indisponible en QA, confirma un movimiento y comprueba que el intento de respaldo tenga un timeout de 3 segundos y que la operación se conserve en PostgreSQL.
+- Comprueba que MongoDB Atlas almacene las fichas técnicas en `especificaciones_insumos` y el respaldo de movimientos en `cardex`. Con MongoDB indisponible en QA, confirma un movimiento y ejecuta el procesador. Verifica que la operación y el envío pendiente se conserven en PostgreSQL. Restablece la conexión, espera el próximo intento y comprueba que MongoDB reciba un solo documento y el pendiente se retire.
 
 ## Historial de migraciones
 

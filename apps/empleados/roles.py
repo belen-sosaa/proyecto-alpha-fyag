@@ -7,11 +7,12 @@ ADMIN_BODEGA = "Administrador de Bodega"
 BODEGUERO = "Bodeguero"
 FINANZAS = "Administrativo de Finanzas"
 SUPERVISOR = "Supervisor de Obra"
+TECNICO = "Técnico"
 AUDITOR = "Auditor"
 RRHH = "Encargado de Recursos Humanos"
 ADMIN_GENERAL_LEGADO = "Administrador General"
 
-ROLES = (GERENTE, ADMIN_TI, ADMIN_BODEGA, BODEGUERO, FINANZAS, SUPERVISOR, AUDITOR, RRHH)
+ROLES = (GERENTE, ADMIN_TI, ADMIN_BODEGA, BODEGUERO, FINANZAS, SUPERVISOR, TECNICO, AUDITOR, RRHH)
 SIN_ROL = "Sin rol"
 
 # Cada módulo define su etiqueta, icono, ruta y descripción.
@@ -34,11 +35,16 @@ ACCESO = {
     BODEGUERO: ("panel", "catalogo", "despacho", "merma", "compras"),
     FINANZAS: ("panel", "compras", "cardex"),
     SUPERVISOR: ("panel", "despacho"),
+    TECNICO: ("panel", "despacho"),
     AUDITOR: ("panel", "cardex", "catalogo"),
     ADMIN_GENERAL_LEGADO: ("panel", "catalogo", "cardex"),
 }
 
 FACULTADES = {
+    "solicitar_reposicion": (ADMIN_BODEGA,),
+    "resolver_reposicion": (FINANZAS,),
+    "regularizar_conteo": (ADMIN_BODEGA,),
+    "corregir_movimiento": (ADMIN_BODEGA,),
     "ver_catalogo": (GERENTE, ADMIN_BODEGA, BODEGUERO, FINANZAS, AUDITOR, ADMIN_GENERAL_LEGADO),
     "emitir_oc": (FINANZAS,),
     "crear_presupuesto": (BODEGUERO, ADMIN_BODEGA),
@@ -55,7 +61,7 @@ FACULTADES = {
     "consultar_despachos": (FINANZAS, GERENTE),
     "gestionar_entidades": (FINANZAS,),
     "gestionar_obras": (ADMIN_BODEGA,),
-    "firmar_recepcion": (SUPERVISOR,),
+    "firmar_recepcion": (SUPERVISOR, TECNICO),
     "registrar_conteo": (BODEGUERO, ADMIN_BODEGA),
     "ver_conteos": (BODEGUERO, ADMIN_BODEGA, GERENTE, AUDITOR),
     "registrar_factura": (FINANZAS, ADMIN_BODEGA),
@@ -112,7 +118,10 @@ def modulos_de(user):
 def permisos_de(user):
     # Devuelve el rol y sus facultades para las plantillas.
     rol = rol_principal(user)
-    return {"rol": rol, **{clave: rol == GERENTE or rol in roles for clave, roles in FACULTADES.items()}}
+    return {"rol": rol, **{
+        clave: rol in roles or (rol == GERENTE and clave != "solicitar_reposicion")
+        for clave, roles in FACULTADES.items()
+    }}
 
 
 def puede(user, facultad):

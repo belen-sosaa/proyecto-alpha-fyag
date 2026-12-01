@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+from bson import json_util
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
@@ -9,7 +10,7 @@ from django.urls import reverse
 
 from apps.compras.models import EntidadComercial
 from apps.empleados.roles import ADMIN_BODEGA, BODEGUERO
-from .models import Articulo, BitacoraAuditoria, Categoria, MovimientoCardex
+from .models import Articulo, BitacoraAuditoria, Categoria, EnvioCardex, MovimientoCardex
 
 
 class EgresosTests(TestCase):
@@ -31,24 +32,19 @@ class EgresosTests(TestCase):
             **campos,
         }, content_type="application/json")
 
-    def test_merma_desde_bodega_y_respaldo_posterior_a_la_transaccion(self):
+    def test_merma_desde_bodega_y_envio_pendiente(self):
         self.client.force_login(self.bodeguero)
         self.assertContains(self.client.get(reverse("bodega_web")), reverse("merma_crear"))
         url = reverse("merma_crear")
         self.assertContains(self.client.get(url), "Registrar merma")
-        with patch("apps.bodega.egresos.guardar_respaldo_cardex") as guardar:
-            with self.captureOnCommitCallbacks(execute=True) as callbacks:
-                respuesta = self.client.post(url, {
-                    "articulo_id": self.articulo.pk, "cantidad": 2, "justificacion": "  Embalaje dañado  ",
-                })
-                guardar.assert_not_called()
-            guardar.assert_called_once()
+        respuesta = self.client.post(url, {
+            "articulo_id": self.articulo.pk, "cantidad": 2, "justificacion": "  Embalaje dañado  ",
+        })
         self.assertRedirects(respuesta, reverse("bodega_web"))
-        self.assertEqual(len(callbacks), 1)
         movimiento = MovimientoCardex.objects.get()
         self.assertEqual(movimiento.tipo, MovimientoCardex.Tipo.MERMA)
         self.assertEqual(movimiento.justificacion, "Embalaje dañado")
-        self.assertEqual(guardar.call_args.args[0][0]["movimiento_id"], movimiento.pk)
+        self.assertEqual(json_util.loads(EnvioCardex.objects.get().documento)["movimiento_id"], movimiento.pk)
         self.assertEqual(Articulo.objects.get(pk=self.articulo.pk).stock_fisico, 8)
         evento = BitacoraAuditoria.objects.get(entidad="MovimientoCardex", id_registro=movimiento.pk)
         self.assertEqual(evento.valor_anterior["stock_fisico"], 10)

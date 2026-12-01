@@ -2,12 +2,16 @@ from datetime import timedelta
 from pathlib import Path
 
 from django import forms
-from django.contrib.auth import authenticate
+from django.contrib.auth import authenticate, get_user_model
+from django.contrib.auth.models import Group
+from django.contrib.auth.password_validation import validate_password, password_validators_help_text_html
 from django.contrib.auth.hashers import make_password
 from django.db import transaction
 from django.utils import timezone
+from django.utils.html import format_html
 
-from .models import Empleado, PerfilUsuario, Vacacion, normalizar_rut
+from .models import Empleado, PerfilUsuario, normalizar_rut
+from .roles import ROLES, ADMIN_GENERAL_LEGADO, rol_principal
 
 
 MAX_INTENTOS_FALLIDOS = 5
@@ -106,6 +110,50 @@ class FotoPerfilForm(forms.ModelForm):
 
 
 class EmpleadoForm(forms.ModelForm):
+    rol = forms.ChoiceField(label="Rol de acceso", choices=[(rol, rol) for rol in ROLES])
+    password = forms.CharField(
+        label="Contraseña inicial", strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["rut"].widget.attrs.update({
+            "id": "rut", "placeholder": "12.345.678-5", "maxlength": "12",
+        })
+        self.fields["password"].help_text = password_validators_help_text_html()
+        self.rut_original = self.instance.rut if self.instance.pk else None
+        self.perfil = PerfilUsuario.objects.select_related("usuario").filter(
+            rut=self.rut_original,
+        ).first() if self.rut_original else None
+        if self.perfil:
+            self.fields["rol"].initial = rol_principal(self.perfil.usuario)
+            self.fields["password"].required = False
+            self.fields["password"].label = "Nueva contraseña"
+            self.fields["password"].help_text = format_html(
+                "Dejar en blanco para no cambiarla. {}", self.fields["password"].help_text,
+            )
+
+    def guardar_acceso(self, empleado):
+        """Se ejecuta dentro de la transacción de la ficha de RRHH."""
+        if self.perfil:
+            perfil = PerfilUsuario.objects.select_for_update().get(pk=self.perfil.pk)
+            usuario = get_user_model().objects.select_for_update().get(pk=perfil.usuario_id)
+            perfil.rut = empleado.rut
+            perfil.save(update_fields=["rut"])
+        else:
+            usuario = get_user_model().objects.create_user(
+                username=empleado.rut, password=self.cleaned_data["password"],
+                first_name=empleado.nombres, last_name=empleado.apellidos, email=empleado.correo,
+            )
+            PerfilUsuario.objects.create(usuario=usuario, rut=normalizar_rut(empleado.rut))
+        if self.perfil and self.cleaned_data.get("password"):
+            usuario.set_password(self.cleaned_data["password"])
+            usuario.save(update_fields=["password"])
+        grupo, _ = Group.objects.get_or_create(name=self.cleaned_data["rol"])
+        usuario.groups.remove(*usuario.groups.filter(name__in=(*ROLES, ADMIN_GENERAL_LEGADO)))
+        usuario.groups.add(grupo)
+
     class Meta:
         model = Empleado
         fields = (
@@ -122,26 +170,29 @@ class EmpleadoForm(forms.ModelForm):
 
     def clean(self):
         datos = super().clean()
+        rut = datos.get("rut")
+        perfiles = PerfilUsuario.objects.filter(rut=rut)
+        if self.perfil:
+            perfiles = perfiles.exclude(pk=self.perfil.pk)
+        if rut and perfiles.exists():
+            self.add_error("rut", "Ya existe otra cuenta con ese RUT.")
+        if rut and not self.perfil and get_user_model().objects.filter(username=rut).exists():
+            self.add_error("rut", "Ya existe un usuario con ese RUT como nombre de acceso.")
+        password = datos.get("password")
+        if password:
+            usuario = get_user_model()(
+                username=rut or "", first_name=datos.get("nombres", ""),
+                last_name=datos.get("apellidos", ""), email=datos.get("correo", ""),
+            )
+            try:
+                validate_password(password, user=usuario)
+            except forms.ValidationError:
+                self.add_error(
+                    "password",
+                    "Elige una contraseña que cumpla todos los requisitos indicados debajo del campo.",
+                )
         ingreso = datos.get("fecha_ingreso")
         termino = datos.get("fecha_termino_contrato")
         if ingreso and termino and termino < ingreso:
             self.add_error("fecha_termino_contrato", "El término debe ser igual o posterior a la fecha de ingreso.")
-        return datos
-
-
-class VacacionForm(forms.ModelForm):
-    class Meta:
-        model = Vacacion
-        fields = ("desde", "hasta")
-        widgets = {
-            campo: forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"})
-            for campo in ("desde", "hasta")
-        }
-
-    def clean(self):
-        datos = super().clean()
-        desde = datos.get("desde")
-        hasta = datos.get("hasta")
-        if desde and hasta and hasta < desde:
-            self.add_error("hasta", "La fecha de término debe ser igual o posterior al inicio.")
         return datos

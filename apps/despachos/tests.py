@@ -1,21 +1,27 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from decimal import Decimal
 from io import BytesIO
+from threading import Barrier
 from unittest.mock import patch
 
+from bson import json_util
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.db import IntegrityError
-from django.test import TestCase
+from django.db import IntegrityError, connections
+from django.test import Client, TestCase, TransactionTestCase, skipUnlessDBFeature
+from django.utils import timezone
 from django.urls import reverse
 from pymongo.errors import ServerSelectionTimeoutError
 from pypdf import PdfReader
 
-from apps.bodega.models import Articulo, BitacoraAuditoria, Categoria, MovimientoCardex, Obra
+from apps.bodega.models import Articulo, BitacoraAuditoria, Categoria, EnvioCardex, MovimientoCardex, Obra
 from apps.compras.models import EntidadComercial
-from apps.empleados.roles import ADMIN_BODEGA, BODEGUERO, FINANZAS, SUPERVISOR
-from .models import Despacho, RecepcionDespacho
+from apps.bodega.respaldo import procesar_envios_cardex
+from apps.empleados.roles import ADMIN_BODEGA, BODEGUERO, FINANZAS, SUPERVISOR, TECNICO
+from .models import Despacho, DetalleDespacho, RecepcionDespacho
 
 
 class DespachoTransaccionalTests(TestCase):
@@ -23,6 +29,8 @@ class DespachoTransaccionalTests(TestCase):
     def setUpTestData(cls):
         cls.usuario = get_user_model().objects.create_user(username="bodega")
         cls.usuario.groups.add(Group.objects.create(name=BODEGUERO))
+        cls.receptor = get_user_model().objects.create_user(username="receptor", first_name="Receptor")
+        cls.receptor.groups.add(Group.objects.create(name=SUPERVISOR))
         cls.obra = Obra.objects.create(
             nombre="Obra de prueba", numero_presupuesto="P-001",
             presupuesto_asignado=2000, tecnico_responsable="Técnico original",
@@ -37,39 +45,27 @@ class DespachoTransaccionalTests(TestCase):
 
     def despachar(self, cantidad):
         return self.client.post(reverse("procesar_despacho"), {
-            "articulo": self.articulo.pk, "obra": self.obra.pk, "cantidad": cantidad,
+            "articulos": [self.articulo.pk], "obra": self.obra.pk,
+            "cantidades": [cantidad], "receptor_asignado": self.receptor.pk,
         })
 
-    def test_despacho_guarda_cardex_bitacora_y_respalda_despues_del_commit(self):
-        with patch("apps.despachos.views.guardar_respaldo_cardex") as guardar:
-            with self.captureOnCommitCallbacks(execute=True) as callbacks:
-                respuesta = self.despachar(3)
-                guardar.assert_not_called()
-            guardar.assert_called_once()
-        documento, = guardar.call_args.args[0]
+    def test_preparar_despacho_no_descontar_stock_hasta_la_firma(self):
+        respuesta = self.despachar(3)
 
         self.assertRedirects(respuesta, reverse("despachos"))
-        self.assertEqual(len(callbacks), 1)
         self.articulo.refresh_from_db()
-        self.assertEqual(self.articulo.stock_fisico, 7)
+        self.assertEqual(self.articulo.stock_fisico, 10)
         despacho = Despacho.objects.get()
+        self.assertEqual(despacho.estado, Despacho.Estado.PENDIENTE_FIRMA)
+        self.assertEqual(despacho.receptor_asignado, self.receptor)
         self.assertEqual(despacho.tipo_movimiento, "DESPACHO")
-        movimiento = MovimientoCardex.objects.get()
-        self.assertEqual(movimiento.tipo, MovimientoCardex.Tipo.DESPACHO)
-        self.assertEqual(movimiento.articulo_id, self.articulo.pk)
-        self.assertEqual(movimiento.obra_id, self.obra.pk)
-        self.assertEqual(movimiento.usuario_id, self.usuario.pk)
-        self.assertEqual(movimiento.cantidad, 3)
-        self.assertEqual(movimiento.stock_resultante, 7)
-        evento = BitacoraAuditoria.objects.get(entidad="MovimientoCardex", id_registro=movimiento.pk)
-        self.assertEqual(evento.valor_anterior, {"stock_fisico": 10})
-        self.assertEqual(evento.valor_nuevo["stock_fisico"], 7)
-        self.assertEqual(evento.valor_nuevo["despacho_id"], despacho.pk)
-        self.assertEqual(documento["movimiento_id"], movimiento.pk)
-        self.assertEqual(documento["despacho_id"], despacho.pk)
-        self.assertEqual(documento["_id"], despacho.mongodb_id)
-        self.assertEqual(documento["stock_resultante"], 7)
-        self.assertEqual(documento["precio_unitario_aplicado"], "125.00")
+        detalle = despacho.detalles.get()
+        self.assertEqual((detalle.articulo_id, detalle.cantidad), (self.articulo.pk, 3))
+        self.assertEqual(detalle.subtotal, Decimal("375.00"))
+        self.assertEqual(self.obra.costo_materiales, Decimal("0.00"))
+        self.assertFalse(MovimientoCardex.objects.exists())
+        self.assertFalse(EnvioCardex.objects.exists())
+        self.assertTrue(BitacoraAuditoria.objects.filter(entidad="Despacho", id_registro=despacho.pk).exists())
 
         pagina = self.client.get(reverse("despachos"))
         self.assertTemplateUsed(pagina, "despachos/despacho.html")
@@ -77,6 +73,89 @@ class DespachoTransaccionalTests(TestCase):
         self.assertContains(pagina, "REF-001 · Filtro")
         self.assertContains(pagina, "Obra de prueba")
         self.assertContains(pagina, "3 unidad")
+
+    def test_preparar_despacho_multi_item_sin_efectos_contables(self):
+        segundo = Articulo.objects.create(
+            sku="REF-002", descripcion="Válvula", categoria=self.articulo.categoria,
+            stock_fisico=6, precio_lista=50,
+        )
+        respuesta = self.client.post(reverse("procesar_despacho"), {
+            "obra": self.obra.pk,
+            "receptor_asignado": self.receptor.pk,
+            "articulos": [self.articulo.pk, segundo.pk],
+            "cantidades": [2, 4],
+        })
+
+        self.assertRedirects(respuesta, reverse("despachos"))
+        despacho = Despacho.objects.get()
+        self.assertEqual(despacho.estado, Despacho.Estado.PENDIENTE_FIRMA)
+        self.assertEqual(despacho.detalles.count(), 2)
+        self.articulo.refresh_from_db()
+        segundo.refresh_from_db()
+        self.obra.refresh_from_db()
+        self.assertEqual((self.articulo.stock_fisico, segundo.stock_fisico), (10, 6))
+        self.assertEqual(self.obra.costo_materiales, Decimal("0.00"))
+        self.assertFalse(MovimientoCardex.objects.exists())
+
+    def test_preparar_rechaza_receptor_inactivo_o_sin_rol(self):
+        sin_rol = get_user_model().objects.create_user(username="sin-rol")
+        inactivo = get_user_model().objects.create_user(username="inactivo", is_active=False)
+        inactivo.groups.add(Group.objects.get(name=SUPERVISOR))
+        for receptor in (sin_rol, inactivo):
+            with self.subTest(receptor=receptor):
+                respuesta = self.client.post(reverse("procesar_despacho"), {
+                    "articulos": [self.articulo.pk],
+                    "obra": self.obra.pk,
+                    "cantidades": [1],
+                    "receptor_asignado": receptor.pk,
+                })
+                self.assertRedirects(respuesta, reverse("despachos"))
+        self.assertFalse(Despacho.objects.exists())
+
+    def test_anulacion_solo_aplica_a_pendientes_y_no_modifica_stock(self):
+        self.despachar(2)
+        despacho = Despacho.objects.get()
+        respuesta = self.client.post(reverse("anular_despacho", args=[despacho.pk]), {
+            "motivo": "Solicitud cancelada por la obra",
+        })
+
+        self.assertRedirects(respuesta, reverse("despachos"))
+        despacho.refresh_from_db()
+        self.articulo.refresh_from_db()
+        self.assertEqual(despacho.estado, Despacho.Estado.ANULADO)
+        self.assertEqual(self.articulo.stock_fisico, 10)
+        self.assertFalse(MovimientoCardex.objects.exists())
+        self.assertTrue(BitacoraAuditoria.objects.filter(
+            entidad="Despacho", id_registro=despacho.pk, accion="ANULAR",
+        ).exists())
+        self.assertTrue(self.obra.puede_finalizar())
+
+    def test_formulario_impide_finalizar_obra_con_despacho_pendiente(self):
+        self.despachar(1)
+        admin = get_user_model().objects.create_user(username="admin-obras")
+        admin.groups.add(Group.objects.create(name=ADMIN_BODEGA))
+        cliente = EntidadComercial.objects.create(
+            rut="33333333-3", razon_social="Cliente obra", tipo_entidad="CLIENTE",
+        )
+        self.client.force_login(admin)
+
+        respuesta = self.client.post(reverse("obra_editar", args=[self.obra.pk]), {
+            "nombre": self.obra.nombre,
+            "cliente": cliente.pk,
+            "numero_presupuesto": "P-001",
+            "presupuesto_asignado": "2000",
+            "fecha_creacion": timezone.localdate().isoformat(),
+            "tipo_servicio": "",
+            "estado": Obra.EstadoObra.FINALIZADA,
+            "tecnico_responsable": "Técnico original",
+            "supervisor_responsable": "",
+        })
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, "pendiente(s) de firmar o anular")
+        self.obra.refresh_from_db()
+        self.assertEqual(self.obra.estado, Obra.EstadoObra.ACTIVA)
+        self.assertFalse(self.obra.puede_finalizar())
 
     def test_despacho_no_consume_stock_comprometido(self):
         Articulo.objects.filter(pk=self.articulo.pk).update(stock_comprometido=4)
@@ -164,7 +243,7 @@ class DespachoTransaccionalTests(TestCase):
         self.assertEqual(list(pagina.context["despachos_recientes"]), [ajeno, propio])
 
         supervisor = get_user_model().objects.create_user(username="supervisor")
-        supervisor.groups.add(Group.objects.create(name=SUPERVISOR))
+        supervisor.groups.add(Group.objects.get(name=SUPERVISOR))
         self.client.force_login(supervisor)
         pagina = self.client.get(reverse("despachos"))
         self.assertNotContains(pagina, "Despachos recientes")
@@ -240,20 +319,35 @@ class DespachoTransaccionalTests(TestCase):
         self.comprobar_reversion()
 
     def test_si_falla_el_respaldo_el_despacho_permanece_confirmado(self):
+        self.despachar(3)
+        despacho = Despacho.objects.get()
+        self.client.force_login(self.receptor)
         with (
             patch("apps.bodega.respaldo.obtener_base", side_effect=ServerSelectionTimeoutError),
             self.assertLogs("apps.bodega.respaldo", level="ERROR") as logs,
-            self.captureOnCommitCallbacks(execute=True),
         ):
-            respuesta = self.despachar(3)
+            respuesta = self.client.post(reverse("registrar_recepcion", args=[despacho.pk]), {
+                "firma": json.dumps(RecepcionDespachoTests.firma),
+            })
 
-        self.assertRedirects(respuesta, reverse("despachos"))
+            self.assertEqual(procesar_envios_cardex(1), (0, 1))
+        self.assertEqual(EnvioCardex.objects.get().intentos, 1)
+        self.assertRedirects(respuesta, reverse("comprobante_despacho", args=[despacho.pk]))
         self.articulo.refresh_from_db()
         self.assertEqual(self.articulo.stock_fisico, 7)
         self.assertEqual(Despacho.objects.count(), 1)
         self.assertEqual(MovimientoCardex.objects.count(), 1)
-        self.assertEqual(BitacoraAuditoria.objects.count(), 1)
+        self.assertTrue(BitacoraAuditoria.objects.filter(entidad="Despacho", id_registro=despacho.pk).exists())
         self.assertIn("Falló el respaldo de Cardex en MongoDB", logs.output[0])
+        with patch("apps.bodega.respaldo.obtener_base") as mongo:
+            self.assertEqual(procesar_envios_cardex(1), (0, 0))
+            mongo.assert_not_called()
+            EnvioCardex.objects.update(proximo_intento=timezone.now())
+            self.assertEqual(procesar_envios_cardex(1), (1, 0))
+            self.assertEqual(procesar_envios_cardex(1), (0, 0))
+            escritura = mongo.return_value["cardex"].bulk_write
+            escritura.assert_called_once()
+        self.assertFalse(EnvioCardex.objects.exists())
 
     def comprobar_reversion(self):
         self.articulo.refresh_from_db()
@@ -261,6 +355,49 @@ class DespachoTransaccionalTests(TestCase):
         self.assertFalse(Despacho.objects.exists())
         self.assertFalse(MovimientoCardex.objects.exists())
         self.assertFalse(BitacoraAuditoria.objects.exists())
+
+
+class DespachoConcurrenteTests(TransactionTestCase):
+    # Django necesita truncado en cascada en la BD temporal por las tablas históricas sin modelo.
+    available_apps = [app.name for app in apps.get_app_configs()]
+
+    @skipUnlessDBFeature("has_select_for_update")
+    def test_dos_despachos_no_consumen_la_ultima_unidad(self):
+        grupo = Group.objects.create(name=BODEGUERO)
+        clientes = []
+        for indice in range(2):
+            usuario = get_user_model().objects.create_user(username=f"bodega-concurrente-{indice}")
+            usuario.groups.add(grupo)
+            cliente = Client()
+            cliente.force_login(usuario)
+            clientes.append(cliente)
+        categoria = Categoria.objects.create(nombre="Refrigeración")
+        articulo = Articulo.objects.create(
+            sku="REF-CONCURRENTE", descripcion="Filtro", categoria=categoria, stock_fisico=1, precio_lista=125,
+        )
+        obras = [
+            Obra.objects.create(nombre=f"Obra concurrente {indice}")
+            for indice in range(2)
+        ]
+        inicio = Barrier(2, timeout=15)
+
+        def despachar(cliente, obra):
+            try:
+                inicio.wait()
+                return cliente.post(reverse("procesar_despacho"), {
+                    "articulo": articulo.pk, "obra": obra.pk, "cantidad": 1,
+                }).status_code
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as ejecutor:
+            respuestas = [ejecutor.submit(despachar, cliente, obra) for cliente, obra in zip(clientes, obras)]
+            self.assertEqual([respuesta.result(timeout=30) for respuesta in respuestas], [302, 302])
+        articulo.refresh_from_db()
+        self.assertEqual(articulo.stock_fisico, 0)
+        self.assertEqual(Despacho.objects.filter(articulo=articulo).count(), 2)
+        self.assertFalse(MovimientoCardex.objects.filter(articulo=articulo).exists())
+        self.assertFalse(EnvioCardex.objects.filter(movimiento__articulo=articulo).exists())
 
 
 class RecepcionDespachoTests(TestCase):
@@ -272,6 +409,8 @@ class RecepcionDespachoTests(TestCase):
         grupo_supervisor = Group.objects.create(name=SUPERVISOR)
         cls.supervisor = usuario.objects.create_user(username="supervision", first_name="Ana")
         cls.supervisor.groups.add(grupo_supervisor)
+        cls.tecnico = usuario.objects.create_user(username="tecnico")
+        cls.tecnico.groups.add(Group.objects.create(name=TECNICO))
         cls.otro_supervisor = usuario.objects.create_user(username="otra-supervision")
         cls.otro_supervisor.groups.add(grupo_supervisor)
         cls.bodeguero = usuario.objects.create_user(username="bodeguero")
@@ -287,12 +426,20 @@ class RecepcionDespachoTests(TestCase):
         obra = Obra.objects.create(nombre="Obra Norte")
         cls.despacho = Despacho.objects.create(
             articulo=cls.articulo, obra=obra, usuario=cls.bodeguero, cantidad=2,
+            receptor_asignado=cls.supervisor,
+        )
+        DetalleDespacho.objects.create(
+            despacho=cls.despacho,
+            articulo=cls.articulo,
+            cantidad=2,
+            costo_unitario_aplicado=25,
+            subtotal=50,
         )
         cls.comprobante_url = reverse("comprobante_despacho", args=[cls.despacho.pk])
         cls.pdf_url = reverse("descargar_comprobante_despacho", args=[cls.despacho.pk])
         cls.recepcion_url = reverse("registrar_recepcion", args=[cls.despacho.pk])
 
-    def test_firma_vinculada_al_comprobante_y_auditada_sin_movimiento_de_stock(self):
+    def test_firma_confirma_y_registra_stock_cardex_y_bitacora(self):
         self.client.force_login(self.supervisor)
         self.assertContains(self.client.get(reverse("despachos")), "Revisar y firmar")
         self.assertContains(self.client.get(self.comprobante_url), "<canvas")
@@ -307,13 +454,19 @@ class RecepcionDespachoTests(TestCase):
         self.assertEqual(recepcion.nombre_receptor, "Ana")
         self.assertEqual(recepcion.firma, self.firma)
         self.assertIsNotNone(recepcion.fecha_recepcion)
+        self.despacho.refresh_from_db()
+        self.assertEqual(self.despacho.estado, Despacho.Estado.CONFIRMADO)
         evento = BitacoraAuditoria.objects.get(entidad="RecepcionDespacho", id_registro=recepcion.pk)
         self.assertEqual(evento.valor_nuevo, {
             "despacho_id": self.despacho.pk, "receptor_id": self.supervisor.pk,
         })
         self.articulo.refresh_from_db()
-        self.assertEqual(self.articulo.stock_fisico, 10)
-        self.assertFalse(MovimientoCardex.objects.exists())
+        self.assertEqual(self.articulo.stock_fisico, 8)
+        movimiento = MovimientoCardex.objects.get(despacho=self.despacho)
+        self.assertEqual(movimiento.cantidad, 2)
+        self.assertEqual(movimiento.stock_resultante, 8)
+        self.assertEqual(self.despacho.obra.costo_materiales, Decimal("50.00"))
+        self.assertTrue(self.despacho.obra.puede_finalizar())
 
         for usuario in (self.supervisor, self.bodeguero, self.admin):
             with self.subTest(usuario=usuario):
@@ -342,11 +495,25 @@ class RecepcionDespachoTests(TestCase):
                 self.assertFalse(RecepcionDespacho.objects.exists())
         self.assertFalse(BitacoraAuditoria.objects.exists())
 
+    def test_tecnico_activo_tambien_puede_firmar_como_receptor_asignado(self):
+        self.despacho.receptor_asignado = self.tecnico
+        self.despacho.save(update_fields=["receptor_asignado"])
+        self.client.force_login(self.tecnico)
+
+        self.assertContains(self.client.get(self.comprobante_url), "<canvas")
+        respuesta = self.client.post(
+            self.recepcion_url,
+            {"firma": json.dumps(self.firma)},
+        )
+
+        self.assertRedirects(respuesta, self.comprobante_url)
+        self.assertEqual(RecepcionDespacho.objects.get().receptor, self.tecnico)
+
     def test_pdf_descargable_con_firma_y_permisos_del_comprobante(self):
         self.assertRedirects(self.client.get(self.pdf_url), f"{reverse('login')}?next={self.pdf_url}")
         self.client.force_login(self.supervisor)
         self.assertNotContains(self.client.get(self.comprobante_url), self.pdf_url)
-        self.assertEqual(self.client.get(self.pdf_url).status_code, 404)
+        self.assertEqual(self.client.get(self.pdf_url).status_code, 403)
         self.client.post(self.recepcion_url, {"firma": json.dumps(self.firma)})
 
         for usuario in (self.supervisor, self.bodeguero, self.admin):
@@ -382,11 +549,61 @@ class RecepcionDespachoTests(TestCase):
         self.client.force_login(self.otro_supervisor)
         respuesta = self.client.post(self.recepcion_url, {"firma": "[[[0,0],[40,20]]]"})
 
-        self.assertRedirects(respuesta, reverse("despachos"))
+        self.assertEqual(respuesta.status_code, 403)
         recepcion = RecepcionDespacho.objects.get()
         self.assertEqual(recepcion.receptor, self.supervisor)
         self.assertEqual(recepcion.firma, self.firma)
-        self.assertEqual(BitacoraAuditoria.objects.count(), 1)
+        self.assertEqual(BitacoraAuditoria.objects.filter(entidad="RecepcionDespacho").count(), 1)
+
+    def test_despacho_competidor_falla_al_confirmar_y_no_permite_doble_confirmacion(self):
+        segundo = Despacho.objects.create(
+            articulo=self.articulo,
+            obra=self.despacho.obra,
+            usuario=self.bodeguero,
+            receptor_asignado=self.supervisor,
+            cantidad=9,
+        )
+        DetalleDespacho.objects.create(
+            despacho=segundo,
+            articulo=self.articulo,
+            cantidad=9,
+            costo_unitario_aplicado=25,
+            subtotal=225,
+        )
+        self.client.force_login(self.supervisor)
+        primero = self.client.post(self.recepcion_url, {"firma": json.dumps(self.firma)})
+        self.assertRedirects(primero, self.comprobante_url)
+        self.articulo.refresh_from_db()
+        self.assertEqual(self.articulo.stock_fisico, 8)
+
+        respuesta_segundo = self.client.post(
+            reverse("registrar_recepcion", args=[segundo.pk]),
+            {"firma": json.dumps(self.firma)},
+        )
+        self.assertRedirects(
+            respuesta_segundo,
+            reverse("comprobante_despacho", args=[segundo.pk]),
+        )
+        segundo.refresh_from_db()
+        self.assertEqual(segundo.estado, Despacho.Estado.PENDIENTE_FIRMA)
+        self.assertFalse(RecepcionDespacho.objects.filter(despacho=segundo).exists())
+
+        doble = self.client.post(self.recepcion_url, {"firma": json.dumps(self.firma)})
+        self.assertEqual(doble.status_code, 403)
+        self.articulo.refresh_from_db()
+        self.assertEqual(self.articulo.stock_fisico, 8)
+        self.assertEqual(MovimientoCardex.objects.filter(despacho=self.despacho).count(), 1)
+
+    def test_pdf_bloqueado_en_despacho_anulado(self):
+        self.despacho.estado = Despacho.Estado.ANULADO
+        self.despacho.save(update_fields=["estado"])
+        self.client.force_login(self.bodeguero)
+        respuesta = self.client.get(self.pdf_url)
+        self.assertEqual(respuesta.status_code, 403)
+        self.assertNotContains(
+            self.client.get(self.comprobante_url),
+            self.pdf_url,
+        )
 
     def test_fallo_de_auditoria_revierte_la_recepcion(self):
         self.client.force_login(self.supervisor)
@@ -398,6 +615,10 @@ class RecepcionDespachoTests(TestCase):
 
         self.assertRedirects(respuesta, self.comprobante_url)
         self.assertFalse(RecepcionDespacho.objects.exists())
+        self.despacho.refresh_from_db()
+        self.assertEqual(self.despacho.estado, Despacho.Estado.PENDIENTE_FIRMA)
+        self.articulo.refresh_from_db()
+        self.assertEqual(self.articulo.stock_fisico, 10)
 
 
 class ArticuloPorCodigoTests(TestCase):

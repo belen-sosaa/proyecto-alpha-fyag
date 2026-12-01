@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+from bson import json_util
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.db import IntegrityError, transaction
@@ -7,7 +8,8 @@ from django.test import TestCase
 from django.urls import reverse
 from pymongo.errors import PyMongoError
 
-from apps.cuentas.roles import (
+from apps.bodega.respaldo import procesar_envios_cardex
+from apps.empleados.roles import (
     ADMIN_BODEGA,
     AUDITOR,
     BODEGUERO,
@@ -15,7 +17,7 @@ from apps.cuentas.roles import (
     GERENTE,
     SUPERVISOR,
 )
-from .models import Articulo, BitacoraAuditoria, Categoria, MovimientoCardex
+from .models import Articulo, BitacoraAuditoria, Categoria, EnvioCardex, MovimientoCardex
 
 
 class UsoInternoYAjusteTests(TestCase):
@@ -67,19 +69,14 @@ class UsoInternoYAjusteTests(TestCase):
         self.assertContains(pagina, reverse("uso_interno_crear"))
         self.assertNotContains(pagina, reverse("ajuste_crear"))
 
-        with patch("apps.bodega.egresos.guardar_respaldo_cardex") as guardar:
-            with self.captureOnCommitCallbacks(execute=True) as callbacks:
-                respuesta = self.client.post(url, {
-                    "articulo_id": self.articulo.pk,
-                    "cantidad": 3,
-                    "destino": "  Taller central / Juan Pérez  ",
-                    "justificacion": "  Mantención de banco de pruebas  ",
-                })
-                guardar.assert_not_called()
-            guardar.assert_called_once()
+        respuesta = self.client.post(url, {
+            "articulo_id": self.articulo.pk,
+            "cantidad": 3,
+            "destino": "  Taller central / Juan Pérez  ",
+            "justificacion": "  Mantención de banco de pruebas  ",
+        })
 
         self.assertRedirects(respuesta, reverse("bodega_web"))
-        self.assertEqual(len(callbacks), 1)
         self.articulo.refresh_from_db()
         self.assertEqual(self.articulo.stock_fisico, 7)
 
@@ -90,8 +87,8 @@ class UsoInternoYAjusteTests(TestCase):
         self.assertIn("Taller central / Juan Pérez", mov.justificacion)
         self.assertIn("Mantención de banco de pruebas", mov.justificacion)
         self.assertEqual(mov.documento_referencia, "Taller central / Juan Pérez")
-        self.assertEqual(guardar.call_args.args[0][0]["operacion"], "uso_interno")
-        self.assertEqual(guardar.call_args.args[0][0]["movimiento_id"], mov.pk)
+        self.assertEqual(json_util.loads(EnvioCardex.objects.get().documento)["operacion"], "uso_interno")
+        self.assertEqual(json_util.loads(EnvioCardex.objects.get().documento)["movimiento_id"], mov.pk)
 
         evento = BitacoraAuditoria.objects.get(entidad="MovimientoCardex", id_registro=mov.pk)
         self.assertEqual(evento.valor_anterior["stock_fisico"], 10)
@@ -171,7 +168,6 @@ class UsoInternoYAjusteTests(TestCase):
         with (
             patch("apps.bodega.respaldo.obtener_base", side_effect=PyMongoError("Mongo no disponible")),
             self.assertLogs("apps.bodega.respaldo", level="ERROR"),
-            self.captureOnCommitCallbacks(execute=True),
         ):
             resp = self._post_json("registrar_uso_interno", {
                 "articulo_id": self.articulo.pk,
@@ -179,6 +175,8 @@ class UsoInternoYAjusteTests(TestCase):
                 "destino": "Oficina Chillán",
                 "justificacion": "Reparación interna",
             })
+            self.assertEqual(procesar_envios_cardex(1), (0, 1))
+        self.assertEqual(EnvioCardex.objects.get().intentos, 1)
         self.assertEqual(resp.status_code, 201)
         self.articulo.refresh_from_db()
         self.assertEqual(self.articulo.stock_fisico, 8)
@@ -196,15 +194,13 @@ class UsoInternoYAjusteTests(TestCase):
         self.assertContains(pagina, reverse("ajuste_crear"))
 
         # Incremento (+4 -> 14)
-        with patch("apps.bodega.egresos.guardar_respaldo_cardex") as guardar:
-            with self.captureOnCommitCallbacks(execute=True):
-                resp_inc = self.client.post(url, {
-                    "articulo_id": self.articulo.pk,
-                    "sentido": "INCREMENTO",
-                    "cantidad": 4,
-                    "justificacion": "Hallazgo de unidades en pasillo B",
-                })
-            guardar.assert_called_once()
+        with self.captureOnCommitCallbacks(execute=True):
+            resp_inc = self.client.post(url, {
+                "articulo_id": self.articulo.pk,
+                "sentido": "INCREMENTO",
+                "cantidad": 4,
+                "justificacion": "Hallazgo de unidades en pasillo B",
+            })
         self.assertRedirects(resp_inc, reverse("bodega_web"))
         self.articulo.refresh_from_db()
         self.assertEqual(self.articulo.stock_fisico, 14)
@@ -224,15 +220,13 @@ class UsoInternoYAjusteTests(TestCase):
 
         # Disminución como Gerente (-5 -> 9)
         self.client.force_login(self.gerente)
-        with patch("apps.bodega.egresos.guardar_respaldo_cardex") as guardar:
-            with self.captureOnCommitCallbacks(execute=True):
-                resp_dis = self._post_json("registrar_ajuste", {
-                    "articulo_id": self.articulo.pk,
-                    "sentido": "DISMINUCION",
-                    "cantidad": 5,
-                    "justificacion": "Corrección por conteo físico semanal",
-                })
-            guardar.assert_called_once()
+        with self.captureOnCommitCallbacks(execute=True):
+            resp_dis = self._post_json("registrar_ajuste", {
+                "articulo_id": self.articulo.pk,
+                "sentido": "DISMINUCION",
+                "cantidad": 5,
+                "justificacion": "Corrección por conteo físico semanal",
+            })
         self.assertEqual(resp_dis.status_code, 201)
         self.articulo.refresh_from_db()
         self.assertEqual(self.articulo.stock_fisico, 9)
@@ -324,25 +318,24 @@ class UsoInternoYAjusteTests(TestCase):
 
     def test_inalterabilidad_cardex_para_uso_interno_y_ajuste(self):
         self.client.force_login(self.admin_bodega)
-        with patch("apps.bodega.egresos.guardar_respaldo_cardex"):
-            self.assertEqual(
-                self._post_json("registrar_uso_interno", {
-                    "articulo_id": self.articulo.pk,
-                    "cantidad": 1,
-                    "destino": "Bodega 2",
-                    "justificacion": "Traslado interno",
-                }).status_code,
-                201,
-            )
-            self.assertEqual(
-                self._post_json("registrar_ajuste", {
-                    "articulo_id": self.articulo.pk,
-                    "sentido": "INCREMENTO",
-                    "cantidad": 2,
-                    "justificacion": "Corrección inventario",
-                }).status_code,
-                201,
-            )
+        self.assertEqual(
+            self._post_json("registrar_uso_interno", {
+                "articulo_id": self.articulo.pk,
+                "cantidad": 1,
+                "destino": "Bodega 2",
+                "justificacion": "Traslado interno",
+            }).status_code,
+            201,
+        )
+        self.assertEqual(
+            self._post_json("registrar_ajuste", {
+                "articulo_id": self.articulo.pk,
+                "sentido": "INCREMENTO",
+                "cantidad": 2,
+                "justificacion": "Corrección inventario",
+            }).status_code,
+            201,
+        )
 
         for mov in MovimientoCardex.objects.all():
             with self.assertRaises(ValueError):

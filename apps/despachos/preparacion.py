@@ -33,7 +33,20 @@ class ObraForm(forms.ModelForm):
             self.fields[campo].required = False
 
     def clean_estado(self):
-        return self.cleaned_data["estado"] or Obra.EstadoObra.ACTIVA
+        estado = self.cleaned_data["estado"] or Obra.EstadoObra.ACTIVA
+        if (
+            estado == Obra.EstadoObra.FINALIZADA
+            and self.instance.pk
+            and not self.instance.puede_finalizar()
+        ):
+            pendientes = self.instance.despachos.filter(
+                estado="PENDIENTE_FIRMA",
+                tipo_movimiento__iexact="DESPACHO",
+            ).count()
+            raise forms.ValidationError(
+                f"No se puede finalizar la obra: quedan {pendientes} despacho(s) pendiente(s) de firmar o anular."
+            )
+        return estado
 
     def clean_fecha_creacion(self):
         return self.cleaned_data["fecha_creacion"] or timezone.localdate()
@@ -53,9 +66,24 @@ def gestionar_obras(request, pk=None, *, nueva=False):
         obra = get_object_or_404(obras, pk=pk) if pk else Obra()
         form = ObraForm(request.POST if request.method == "POST" else None, instance=obra)
         if request.method == "POST" and form.is_valid():
-            form.save()
-            messages.success(request, "Obra guardada correctamente.")
-            return redirect("obras")
+            pendientes = 0
+            if (
+                obra.pk
+                and form.cleaned_data["estado"] == Obra.EstadoObra.FINALIZADA
+            ):
+                pendientes = obra.despachos.filter(
+                    estado="PENDIENTE_FIRMA",
+                    tipo_movimiento__iexact="DESPACHO",
+                ).count()
+            if pendientes:
+                form.add_error(
+                    "estado",
+                    f"No se puede finalizar la obra: quedan {pendientes} despacho(s) pendiente(s) de firmar o anular.",
+                )
+            else:
+                form.save()
+                messages.success(request, "Obra guardada correctamente.")
+                return redirect("obras")
     return render(request, "despachos/obras.html", {
         **contexto, "titulo_panel": "Editar obra" if pk else "Nueva obra", "form": form,
         "volver_url": reverse("obras"), "volver_nombre": "obras",

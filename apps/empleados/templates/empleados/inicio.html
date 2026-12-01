@@ -45,6 +45,7 @@
             {% for articulo in alertas_stock %}
               <li class="flex flex-wrap justify-between gap-2 py-2">
                 <a class="font-semibold" href="{% url 'articulo_detalle' articulo.pk %}">{{ articulo.sku }} · {{ articulo.descripcion }}</a>
+                {% if perm.solicitar_reposicion %}<a href="{% url 'reposicion_crear' %}?articulo={{ articulo.pk }}">Solicitar reposición</a>{% endif %}
                 <span class="{% if articulo.es_stock_critico %}text-red-700{% else %}text-amber-800{% endif %}">{{ articulo.estado }} · {{ articulo.stock_fisico }} {{ articulo.unidad_medida }}</span>
               </li>
             {% empty %}

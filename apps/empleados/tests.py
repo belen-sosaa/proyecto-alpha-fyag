@@ -2,7 +2,7 @@ from io import BytesIO
 import re
 import tempfile
 
-from django.contrib.auth import get_user_model
+from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.models import Group
 from django.contrib.messages import get_messages
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -12,9 +12,9 @@ from PIL import Image
 
 from apps.bodega.models import BitacoraAuditoria
 from .models import PerfilUsuario
-from .roles import ADMIN_TI, FINANZAS, GERENTE, RRHH
+from .roles import ADMIN_TI, FINANZAS, GERENTE, RRHH, BODEGUERO, rol_principal
 
-from .models import Empleado, Vacacion
+from .models import Empleado
 
 
 class RecursosHumanosTests(TestCase):
@@ -29,12 +29,13 @@ class RecursosHumanosTests(TestCase):
 
     def setUp(self):
         self.datos = {
+            "rol": BODEGUERO, "password": "Acceso-Inicial-739!",
             "rut": "11.111.111-1", "nombres": "Andrea", "apellidos": "Pruebas", "cargo": "Técnico",
             "correo": "empleado@example.com", "fecha_ingreso": "2026-11-01",
             "tipo_contrato": "Plazo fijo", "fecha_termino_contrato": "2027-01-01", "activo": "on",
         }
 
-    def test_acceso_por_rut_y_gestion_de_ficha_con_vacaciones(self):
+    def test_acceso_por_rut_y_gestion_de_ficha(self):
         listado = reverse("empleados:empleados")
         self.assertRedirects(
             self.client.post(reverse("login"), {"rut": "11.111.118-9", "password": "clave-de-prueba"}),
@@ -55,13 +56,7 @@ class RecursosHumanosTests(TestCase):
         empleado.refresh_from_db()
         self.assertFalse(empleado.activo)
         self.assertEqual(empleado.cargo, "Supervisora")
-        vacaciones = reverse("empleados:crear_vacacion", args=[empleado.pk])
-        self.assertRedirects(self.client.post(vacaciones, {"desde": "2026-12-01", "hasta": "2026-12-04"}), detalle)
-        periodo = empleado.vacaciones.get()
-        editar_periodo = reverse("empleados:editar_vacacion", args=[empleado.pk, periodo.pk])
-        self.assertRedirects(self.client.post(editar_periodo, {"desde": "2026-12-01", "hasta": "2026-12-05"}), detalle)
-        self.assertContains(self.client.get(detalle), "05/12/2026")
-        self.assertEqual(get_user_model().objects.count(), 4)
+        self.assertEqual(get_user_model().objects.count(), 5)
 
     def test_permisos_de_consulta_y_edicion(self):
         empleado = Empleado.objects.create(
@@ -75,12 +70,6 @@ class RecursosHumanosTests(TestCase):
         self.assertContains(respuesta, "Persona Prueba")
         self.assertContains(respuesta, editar)
         self.assertRedirects(self.client.post(editar, self.datos), detalle)
-        self.assertRedirects(
-            self.client.post(reverse("empleados:crear_vacacion", args=[empleado.pk]), {
-                "desde": "2026-12-01", "hasta": "2026-12-04",
-            }),
-            detalle,
-        )
         for rol in (ADMIN_TI, FINANZAS):
             with self.subTest(rol=rol):
                 self.client.force_login(self.usuarios[rol])
@@ -96,11 +85,58 @@ class RecursosHumanosTests(TestCase):
         self.client.post(nueva, self.datos)
         duplicado = self.client.post(nueva, {**self.datos, "rut": "11111111-1"})
         self.assertEqual(duplicado.status_code, 200)
-        empleado = Empleado.objects.get()
-        vacaciones = reverse("empleados:crear_vacacion", args=[empleado.pk])
-        respuesta = self.client.post(vacaciones, {"desde": "2026-12-03", "hasta": "2026-12-01"})
-        self.assertContains(respuesta, "La fecha de término debe ser igual o posterior")
-        self.assertFalse(Vacacion.objects.exists())
+
+    def test_alta_con_acceso_y_edicion_sin_duplicar_usuario(self):
+        self.client.force_login(self.usuarios[RRHH])
+        respuesta = self.client.post(reverse("empleados:crear"), self.datos)
+        empleado = Empleado.objects.get(rut="11111111-1")
+        self.assertRedirects(respuesta, reverse("empleados:detalle", args=[empleado.pk]))
+        perfil = PerfilUsuario.objects.get(rut=empleado.rut)
+        usuario = authenticate(username=empleado.rut, password=self.datos["password"])
+        self.assertEqual(usuario, perfil.usuario)
+        self.assertEqual(rol_principal(usuario), BODEGUERO)
+        login = Client()
+        self.assertRedirects(login.post(reverse("login"), {
+            "rut": self.datos["rut"], "password": self.datos["password"],
+        }), reverse("inicio"))
+        cantidad = get_user_model().objects.count()
+        editar = reverse("empleados:editar", args=[empleado.pk])
+        self.assertEqual(self.client.post(editar, {
+            **self.datos, "rol": FINANZAS, "password": "",
+        }).status_code, 302)
+        usuario.refresh_from_db()
+        self.assertEqual(get_user_model().objects.count(), cantidad)
+        self.assertTrue(usuario.check_password(self.datos["password"]))
+        self.assertEqual(rol_principal(usuario), FINANZAS)
+        self.assertEqual(self.client.post(editar, {
+            **self.datos, "rol": FINANZAS, "password": "Nueva-Clave-827!",
+            "rut": "11111112-K",
+        }).status_code, 302)
+        perfil.refresh_from_db()
+        usuario.refresh_from_db()
+        self.assertEqual(perfil.rut, "11111112-K")
+        self.assertTrue(usuario.check_password("Nueva-Clave-827!"))
+
+    def test_error_al_crear_perfil_revierte_ficha_y_usuario(self):
+        from unittest.mock import patch
+        from django.db import IntegrityError
+
+        self.client.force_login(self.usuarios[GERENTE])
+        cantidad = get_user_model().objects.count()
+        with patch("apps.empleados.forms.PerfilUsuario.objects.create", side_effect=IntegrityError):
+            respuesta = self.client.post(reverse("empleados:crear"), self.datos)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertFalse(Empleado.objects.exists())
+        self.assertEqual(get_user_model().objects.count(), cantidad)
+
+    def test_cuenta_preexistente_con_otro_rut_no_se_sobrescribe(self):
+        self.client.force_login(self.usuarios[RRHH])
+        usuario = get_user_model().objects.create_user(username="11111111-1", password="Original-982!")
+        respuesta = self.client.post(reverse("empleados:crear"), self.datos)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertFalse(Empleado.objects.exists())
+        usuario.refresh_from_db()
+        self.assertTrue(usuario.check_password("Original-982!"))
 
 
 class AccesoCsrfTests(TestCase):

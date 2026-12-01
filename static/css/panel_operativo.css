@@ -1105,3 +1105,6 @@ html[data-motion="paused"] .sheet-lightning {
     display: none !important;
   }
 }
+
+.subnavegacion-modulo { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.subnavegacion-modulo [aria-current="page"] { outline: 2px solid var(--azul); outline-offset: 2px; }

@@ -32,6 +32,11 @@ def contexto_operativo(usuario):
             permisos["despachar"]
             or permisos["registrar_merma"]
             or permisos["registrar_devolucion"]
+            or permisos["consultar_despachos"]
+            or recepcion
+            or permisos["ver_catalogo"]
+            or permisos["ver_conteos"]
+            or "cardex" in accesos
         ),
         "despacho": permisos["despachar"] or permisos["consultar_despachos"] or recepcion,
         "catalogo": permisos["ver_catalogo"],
@@ -50,7 +55,41 @@ def contexto_operativo(usuario):
     }
     if recepcion and not permisos["despachar"]:
         menu["despacho"]["nombre"] = "Recepción de despachos"
+    # Las claves de las vistas conservan sus permisos. El sidebar agrupa sus accesos.
+    secundarios = {
+        "bodega": [
+            ("Recepción de despachos" if recepcion and not permisos["despachar"] else "Despachos", "despachos", visibles["despacho"]),
+            ("Conteos", "conteos", permisos["ver_conteos"]),
+            ("Catálogo", "catalogo_listar", permisos["ver_catalogo"]),
+        ],
+        "finanzas": [
+            ("Reposición", "reposiciones", permisos["solicitar_reposicion"] or permisos["resolver_reposicion"]),
+            ("Auditoría", "auditoria", visibles["auditoria"]),
+            ("Compras", "compras", visibles["compras"]),
+            ("Clientes y Proveedores", "entidades", permisos["gestionar_entidades"]),
+            ("Últimos precios", "ultimos_precios", permisos["ver_costos"]),
+        ],
+    }
+    secundarios = {
+        grupo: [{"nombre": nombre, "url": reverse(ruta)}
+                for nombre, ruta, permitido in opciones if permitido]
+        for grupo, opciones in secundarios.items()
+    }
+    padres = {"despacho": "bodega", "catalogo": "bodega", "auditoria": "finanzas", "compras": "finanzas"}
+    for clave, modulo in menu.items():
+        modulo["grupo"] = padres.get(clave, clave)
+        modulo["subnavegacion"] = secundarios.get(modulo["grupo"], [])
+    sidebar = []
+    for clave in ("inicio", "bodega", "finanzas", "administracion", "reportes"):
+        if clave in menu:
+            sidebar.append(menu[clave])
+        elif secundarios.get(clave):
+            nombre = "Bodega" if clave == "bodega" else "Finanzas"
+            sidebar.append({"clave": clave, "nombre": nombre,
+                            "icono": "fa-warehouse" if clave == "bodega" else "fa-coins",
+                            "url": secundarios[clave][0]["url"]})
     return {
+        "menu_principal": sidebar,
         "panel_operativo": True,
         "articulos": Articulo.objects.filter(activo=True).order_by("sku") if permisos["despachar"] else (),
         "rol_actual": rol,

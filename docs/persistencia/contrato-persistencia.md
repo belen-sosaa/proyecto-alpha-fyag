@@ -30,7 +30,9 @@ MongoDB Atlas almacena dos colecciones.
 | Colección | Contenido y comportamiento |
 |---|---|
 | `especificaciones_insumos` | Ficha técnica variable de cada insumo. Usa el ID del artículo de PostgreSQL para `_id` e `id_articulo`. Guarda `caracteristicas` con valores escalares y registra `creado_en` y `actualizado_en`. |
-| `respaldo_cardex` | Respaldo documental del movimiento, identificado por el ID del movimiento como texto en `_id`. El intento se realiza tras confirmar la transacción en PostgreSQL y tiene un timeout de 3 segundos. Si falla, se registra el error y la operación ya confirmada sigue disponible en PostgreSQL. |
+| `cardex` | Respaldo documental identificado por el ID del movimiento como texto en `_id`. El movimiento y su envío pendiente se guardan en la misma transacción de PostgreSQL. Un proceso separado envía el documento con una inserción idempotente y elimina el pendiente tras la confirmación de MongoDB. Una falla conserva el pendiente y programa el reintento. |
+
+La ficha de `especificaciones_insumos` se consulta al abrir el detalle o la edición del insumo. Al guardar la edición se usa un upsert identificado por el ID de PostgreSQL; si MongoDB no está disponible, los datos relacionales se conservan y la interfaz indica que la ficha técnica quedó pendiente de reintento.
 
 ## Endpoints
 
@@ -42,6 +44,13 @@ MongoDB Atlas almacena dos colecciones.
 | `GET /catalogo/api/autocompletar/` | Devuelve sugerencias de artículos para el autocompletado del catálogo. |
 | `GET /despacho/api/obras/` | Busca obras para el formulario de despacho. |
 | `GET /despacho/api/articulo-codigo/` | Consulta un artículo por código para el formulario de despacho. |
+| `GET /bodega/cardex/` | Consulta y filtra los movimientos transaccionales `MovimientoCardex`; exporta por las rutas `/reportes/cardex/exportar/xlsx/` y `/reportes/cardex/exportar/pdf/`. |
+
+Las rutas de consulta de despacho conservan también sus alias anteriores (`/obras/buscar/` y `/articulos/por-codigo/`) para no interrumpir enlaces existentes.
+
+## Configuración de ejecución
+
+El archivo `.env` puede definir `DEBUG`, `ALLOWED_HOSTS`, `DJANGO_SECRET_KEY`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `MONGO_URI` y `MONGO_DB_NAME`. `DEBUG` es falso por omisión y solo se activa con el valor `true`; no se deben incluir credenciales en el repositorio.
 
 Finanzas y Administración de Bodega pueden registrar facturas. Bodeguero y Administración de Bodega pueden confirmar ingresos y registrar conteos. Gerencia y Auditoría pueden consultar los conteos.
 

@@ -271,6 +271,20 @@ class Obra(models.Model):
         if monto is not None:
             self.costo_materiales = Decimal(self.costo_materiales or 0) + Decimal(monto)
 
+    @property
+    def presupuesto(self):
+        return self.presupuesto_asignado
+
+    @property
+    def costo_acumulado(self):
+        return self.costo_materiales
+
+    def puede_finalizar(self) -> bool:
+        return not self.despachos.filter(
+            estado="PENDIENTE_FIRMA",
+            tipo_movimiento__iexact="DESPACHO",
+        ).exists()
+
     def __str__(self):
         return self.nombre
 
@@ -309,6 +323,13 @@ class MovimientoCardex(RegistroInalterable):
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     obra = models.ForeignKey(Obra, on_delete=models.PROTECT, null=True, blank=True)
     proveedor = models.ForeignKey("compras.EntidadComercial", on_delete=models.PROTECT, null=True, blank=True)
+    despacho = models.ForeignKey(
+        "despachos.Despacho",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="movimientos_cardex",
+    )
     conteo_origen = models.ForeignKey("ConteoInventario", on_delete=models.PROTECT, null=True, blank=True)
     fecha_hora = models.DateTimeField(auto_now_add=True)
     # Guarda una foto del saldo después del movimiento para consultar el historial.
@@ -354,6 +375,13 @@ class MovimientoCardex(RegistroInalterable):
             raise ValidationError({"justificacion": "Ingresa el motivo del egreso."})
         if self.tipo == self.Tipo.DEVOLUCION and self.proveedor_id is None:
             raise ValidationError({"proveedor": "Selecciona el proveedor de la devolución."})
+
+
+class EnvioCardex(models.Model):
+    movimiento = models.OneToOneField(MovimientoCardex, on_delete=models.PROTECT, primary_key=True)
+    documento = models.TextField()
+    intentos = models.PositiveIntegerField(default=0)
+    proximo_intento = models.DateTimeField(db_index=True)
 
 
 class BitacoraAuditoria(RegistroInalterable):
@@ -415,3 +443,16 @@ class DetalleConteoInventario(models.Model):
     @property
     def diferencia(self):
         return self.stock_fisico - self.stock_sistema
+
+
+class RegularizacionConteo(RegistroInalterable):
+    nombre_registro = "La regularización del conteo"
+    detalle = models.OneToOneField(DetalleConteoInventario, on_delete=models.PROTECT, related_name="regularizacion")
+    movimiento = models.OneToOneField(MovimientoCardex, on_delete=models.PROTECT, related_name="regularizacion")
+
+
+class CorreccionMovimiento(RegistroInalterable):
+    nombre_registro = "La corrección del movimiento"
+    original = models.OneToOneField(MovimientoCardex, on_delete=models.PROTECT, related_name="correccion")
+    compensacion = models.OneToOneField(MovimientoCardex, on_delete=models.PROTECT, related_name="correccion_origen")
+    cantidad_correcta = models.PositiveIntegerField()

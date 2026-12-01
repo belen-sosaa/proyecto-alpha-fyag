@@ -1,13 +1,14 @@
 from decimal import Decimal
 from unittest.mock import patch
 
+from bson import json_util
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.db import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
 
-from apps.bodega.models import Articulo, BitacoraAuditoria, Categoria, MovimientoCardex
+from apps.bodega.models import Articulo, BitacoraAuditoria, Categoria, EnvioCardex, MovimientoCardex
 from apps.empleados.roles import ADMIN_BODEGA, BODEGUERO, FINANZAS
 from .models import DetalleFactura, EntidadComercial, FacturaCompra
 
@@ -196,12 +197,7 @@ class IngresoFacturaTests(TestCase):
         self.assertEqual(self.articulo.stock_fisico, 10)
 
         self.client.force_login(self.usuarios[BODEGUERO])
-        with patch("apps.compras.views.guardar_respaldo_cardex") as respaldo:
-            with self.captureOnCommitCallbacks(execute=True) as callbacks:
-                respuesta = self.confirmar(datos["id"])
-                respaldo.assert_not_called()
-            respaldo.assert_called_once()
-        self.assertEqual(len(callbacks), 1)
+        respuesta = self.confirmar(datos["id"])
         self.assertEqual(respuesta.status_code, 201)
         movimientos = respuesta.json()["movimientos"]
         self.assertEqual([movimiento["stock_resultante"] for movimiento in movimientos], [12, 5])
@@ -210,7 +206,7 @@ class IngresoFacturaTests(TestCase):
         self.assertEqual(evento.valor_anterior, {"stock_fisico": 10})
         self.assertEqual(evento.valor_nuevo["factura_id"], datos["id"])
         self.assertEqual(evento.valor_nuevo["detalle_factura_id"], datos["detalles"][0]["id"])
-        self.assertEqual(respaldo.call_args.args[0][0]["movimiento_id"], movimientos[0]["id"])
+        self.assertEqual(json_util.loads(EnvioCardex.objects.get(pk=movimientos[0]["id"]).documento)["movimiento_id"], movimientos[0]["id"])
 
         segunda = self.confirmar(datos["id"])
         self.assertEqual(segunda.status_code, 409)

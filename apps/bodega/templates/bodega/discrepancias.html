@@ -8,7 +8,7 @@
   <div class="conteo-tabla">
     <table aria-label="Discrepancias">
       <thead>
-        <tr><th scope="col">Artículo</th><th scope="col">Stock del sistema</th><th scope="col">Cantidad contada</th><th scope="col">Diferencia</th></tr>
+        <tr><th scope="col">Artículo</th><th scope="col">Stock del sistema</th><th scope="col">Cantidad contada</th><th scope="col">Diferencia</th><th scope="col">Regularización</th></tr>
       </thead>
       <tbody>
         {% for detalle in detalles %}
@@ -17,6 +17,14 @@
             <td>{{ detalle.stock_sistema }}</td>
             <td>{{ detalle.stock_fisico }}</td>
             <td>{% if detalle.diferencia > 0 %}+{% endif %}{{ detalle.diferencia }}</td>
+            <td>
+              {% if detalle.regularizacion %}
+                {% if perm.reporte_cardex %}<a href="{% url 'detalle_movimiento' detalle.regularizacion.movimiento_id %}">Ajuste #{{ detalle.regularizacion.movimiento_id }}</a>{% else %}Ajuste #{{ detalle.regularizacion.movimiento_id }}{% endif %}
+                · {{ detalle.regularizacion.movimiento.usuario }} · {{ detalle.regularizacion.movimiento.fecha_hora|date:"d/m/Y H:i" }}
+              {% elif perm.regularizar_conteo %}
+                <a class="boton" href="{% url 'regularizar_discrepancia' detalle.pk %}">Revisar y aprobar</a>
+              {% else %}Pendiente de aprobación{% endif %}
+            </td>
           </tr>
         {% endfor %}
       </tbody>

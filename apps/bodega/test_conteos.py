@@ -63,7 +63,7 @@ class ConteosInventarioTests(TestCase):
         self.assertTrue(DetalleConteoInventario.objects.filter(conteo_id=datos["id"], articulo=self.b).exists())
         excel = self.client.get(reverse("discrepancias_conteo_excel", args=[datos["id"]]))
         hoja = load_workbook(BytesIO(excel.content)).active
-        self.assertEqual(list(hoja.values)[6:], [(str(self.a), 10, 0, -10), (str(self.c), 4, 7, 3)])
+        self.assertEqual(list(hoja.values)[6:], [(str(self.a), 10, 0, -10, "Pendiente"), (str(self.c), 4, 7, 3, "Pendiente")])
         pdf = self.client.get(reverse("discrepancias_conteo_pdf", args=[datos["id"]]))
         texto = PdfReader(BytesIO(pdf.content)).pages[0].extract_text()
         self.assertIn(str(self.a), texto)
@@ -129,6 +129,3 @@ class ConteosInventarioTests(TestCase):
 def test_conteo_inventario_str(self):
     conteo = ConteoInventario(usuario=get_user_model().objects.create_user(username="usuario"))
     self.assertEqual(str(conteo), f"Conteo de {conteo.usuario} el {conteo.fecha.strftime('%d/%m/%Y %H:%M:%S')}")
-
-    
-                    
