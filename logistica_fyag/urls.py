@@ -78,7 +78,10 @@ from apps.despachos.views import (
 )
 from apps.despachos.preparacion import gestionar_obras
 
+from apps.empleados.sesiones import actividad
+
 urlpatterns = [
+    path("sesion/actividad/", actividad, name="actividad_sesion"),
     path('finanzas/reposiciones/', solicitudes_reposicion, name='reposiciones'),
     path('finanzas/reposiciones/nueva/', nueva_reposicion, name='reposicion_crear'),
     path('finanzas/reposiciones/<int:pk>/resolver/', resolver_reposicion, name='reposicion_resolver'),

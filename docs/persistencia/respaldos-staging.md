@@ -49,3 +49,32 @@ En PostgreSQL 18, la prueba con dos conexiones simultáneas dejó el stock en ce
 Con PostgreSQL local y el cliente de pruebas de Django se hicieron tres solicitudes por ruta con una sesión de Gerente. El máximo observado fue de 0,082 s en Inicio, 0,044 s en Auditoría, 0,051 s en la exportación de Auditoría y 0,033 s en el reporte de Cardex. Queda medir las peticiones por red en la URL HTTPS de staging.
 
 En MongoDB 8 local, dos entregas del mismo movimiento dejaron un documento en `cardex`. La prueba automatizada de caída verificó que el despacho se conserva, el envío queda pendiente y se puede reintentar.
+
+## Inactividad de 15 minutos
+
+Aplicar `python manage.py migrate --settings=logistica_fyag.settings_staging`.
+La migracion rrhh/0004 crea ActividadSesion: guarda una huella HMAC de la sesion,
+el usuario, la ultima actividad y el estado de cierre; nunca el token original.
+SESSION_IDLE_TIMEOUT=900 es el limite efectivo en servidor. La cookie dura mas
+para permitir identificar una sesion inactiva, pero no habilita acceso pasado
+el limite: el middleware bloquea las operaciones antes de ejecutar la vista.
+
+Programar cada minuto en Render, con la misma base y DJANGO_SECRET_KEY:
+`python manage.py expirar_sesiones --settings=logistica_fyag.settings_staging`.
+El comando permite auditar sesiones vencidas aunque el navegador este cerrado.
+Sin el comando, el evento se registra al recibir la siguiente solicitud. Tanto
+el comando como el navegador usan bloqueo de fila y una transaccion para evitar
+registrar mas de una expiracion. Un cierre manual no genera expiracion posterior.
+No borrar sesiones con clearsessions antes de procesar los vencimientos si se
+necesita conservar el seguimiento operativo.
+
+La interfaz consulta el estado sin renovarlo; solo la interaccion real manda
+POST con CSRF. Las solicitudes normales aceptadas tambien renuevan actividad.
+Al vencer oculta el contenido y lleva al login con mensaje de expiracion. Al
+volver a una pestana o pagina del historial vuelve a validar la sesion. Las
+paginas autenticadas se entregan con no-store. Durante una desconexion no se
+puede garantizar la ejecucion de JavaScript en un dispositivo suspendido; el
+servidor sigue rechazando operaciones vencidas al reconectar.
+
+Pruebas: `python manage.py test apps.empleados.test_sesiones --settings=logistica_fyag.settings_pruebas`
+y `node --test tests/inactividad.test.cjs`.

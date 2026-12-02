@@ -516,6 +516,10 @@
   <script src="{% static 'js/navegacion_operativa.js' %}?v=20261129-16" defer></script>
   <script src="{% static 'js/ambient_follow.js' %}?v=20261129-16" defer></script>
   <script src="{% static 'js/guia_interactiva.js' %}?v=20261129-16" defer></script>
+  {% if request.user.is_authenticated %}
+  <div hidden id="control-inactividad" data-url="{% url 'actividad_sesion' %}" data-login="{% url 'login' %}?sesion=expirada">{% csrf_token %}</div>
+  <script src="{% static 'js/inactividad.js' %}" defer></script>
+  {% endif %}
   {% block extra_js %}{% endblock %}
 </body>
 </html>

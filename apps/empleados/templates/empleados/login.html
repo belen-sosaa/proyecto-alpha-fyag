@@ -422,6 +422,9 @@
           </div>
         </div>
 
+        {% if request.GET.sesion == "expirada" %}
+          <p role="alert">Tu sesión expiró por inactividad.</p>
+        {% endif %}
         {% if error_csrf %}
           <p role="alert" class="text-red-600">
             El formulario de acceso se actualizó. Escribe tu RUT y contraseña y vuelve a ingresar.

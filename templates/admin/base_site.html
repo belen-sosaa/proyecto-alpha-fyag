@@ -1,0 +1,9 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block footer %}
+{{ block.super }}
+{% if request.user.is_authenticated %}
+<div hidden id="control-inactividad" data-url="{% url 'actividad_sesion' %}" data-login="{% url 'login' %}?sesion=expirada">{% csrf_token %}</div>
+<script src="{% static 'js/inactividad.js' %}" defer></script>
+{% endif %}
+{% endblock %}

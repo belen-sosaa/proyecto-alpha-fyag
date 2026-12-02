@@ -60,6 +60,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'apps.empleados.sesiones.InactividadMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -165,7 +166,9 @@ CSRF_FAILURE_VIEW = "apps.empleados.views.fallo_csrf"
 LOGOUT_REDIRECT_URL = "login"
 
 # SESIONES: VENCIMIENTO TRAS 15 MINUTOS DE INACTIVIDAD
-SESSION_COOKIE_AGE = 900
+SESSION_IDLE_TIMEOUT = 900
+# El limite de inactividad se valida en servidor, independientemente de la cookie.
+SESSION_COOKIE_AGE = 86400
 SESSION_SAVE_EVERY_REQUEST = True
 
 # Claves Fernet bancarias: primera para escritura, restantes para lectura durante rotación.
