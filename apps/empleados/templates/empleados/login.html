@@ -4,6 +4,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/png" href="{% static 'images/logo_fyag.png' %}" />
     <title>Acceso - ERP Sistema Logístico</title>
 
     <!-- Tailwind CSS -->
@@ -421,6 +422,9 @@
           </div>
         </div>
 
+        {% if request.GET.sesion == "expirada" %}
+          <p role="alert">Tu sesión expiró por inactividad.</p>
+        {% endif %}
         {% if error_csrf %}
           <p role="alert" class="text-red-600">
             El formulario de acceso se actualizó. Escribe tu RUT y contraseña y vuelve a ingresar.

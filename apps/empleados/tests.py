@@ -56,7 +56,48 @@ class RecursosHumanosTests(TestCase):
         empleado.refresh_from_db()
         self.assertFalse(empleado.activo)
         self.assertEqual(empleado.cargo, "Supervisora")
+        usuario = PerfilUsuario.objects.get(rut=empleado.rut).usuario
+        usuario.refresh_from_db()
+        self.assertFalse(usuario.is_active)
         self.assertEqual(get_user_model().objects.count(), 5)
+
+    def test_ficha_inactiva_bloquea_login_y_sesion_existente(self):
+        self.client.force_login(self.usuarios[RRHH])
+        self.client.post(reverse("empleados:crear"), self.datos)
+        empleado = Empleado.objects.get(rut="11111111-1")
+        cuenta_empleado = Client()
+        self.assertRedirects(cuenta_empleado.post(reverse("login"), {
+            "rut": self.datos["rut"], "password": self.datos["password"],
+        }), reverse("inicio"))
+
+        respuesta = self.client.post(reverse("empleados:editar", args=[empleado.pk]), {
+            **self.datos, "activo": "",
+        })
+        self.assertEqual(respuesta.status_code, 302)
+
+        respuesta_sesion = cuenta_empleado.get(reverse("inicio"))
+        self.assertEqual(respuesta_sesion.status_code, 302)
+        self.assertTrue(respuesta_sesion.url.startswith(reverse("login")))
+        respuesta_login = Client().post(reverse("login"), {
+            "rut": self.datos["rut"], "password": self.datos["password"],
+        })
+        self.assertEqual(respuesta_login.status_code, 200)
+        self.assertContains(respuesta_login, "cuenta inactiva")
+
+    def test_autenticar_rut_bloquea_ficha_inactiva_aunque_usuario_siga_activo(self):
+        self.client.force_login(self.usuarios[RRHH])
+        self.client.post(reverse("empleados:crear"), self.datos)
+        empleado = Empleado.objects.get(rut="11111111-1")
+        usuario = PerfilUsuario.objects.get(rut=empleado.rut).usuario
+        Empleado.objects.filter(pk=empleado.pk).update(activo=False)
+
+        respuesta = Client().post(reverse("login"), {
+            "rut": self.datos["rut"], "password": self.datos["password"],
+        })
+
+        usuario.refresh_from_db()
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertFalse(usuario.is_active)
 
     def test_permisos_de_consulta_y_edicion(self):
         empleado = Empleado.objects.create(

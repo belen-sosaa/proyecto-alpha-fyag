@@ -34,5 +34,5 @@ class DatosQATests(TestCase):
         self.assertFalse(FacturaCompra.objects.exists())
 
     def test_comando_requiere_configuracion_qa(self):
-        with self.assertRaisesMessage(CommandError, "--settings=logistica_fyag.settings_qa"):
+        with self.assertRaisesMessage(CommandError, "DJANGO_ENVIRONMENT=qa"):
             call_command("preparar_datos_qa")

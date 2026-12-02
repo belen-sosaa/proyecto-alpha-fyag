@@ -271,6 +271,20 @@ class Obra(models.Model):
         if monto is not None:
             self.costo_materiales = Decimal(self.costo_materiales or 0) + Decimal(monto)
 
+    @property
+    def presupuesto(self):
+        return self.presupuesto_asignado
+
+    @property
+    def costo_acumulado(self):
+        return self.costo_materiales
+
+    def puede_finalizar(self) -> bool:
+        return not self.despachos.filter(
+            estado="PENDIENTE_FIRMA",
+            tipo_movimiento__iexact="DESPACHO",
+        ).exists()
+
     def __str__(self):
         return self.nombre
 
@@ -309,6 +323,13 @@ class MovimientoCardex(RegistroInalterable):
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     obra = models.ForeignKey(Obra, on_delete=models.PROTECT, null=True, blank=True)
     proveedor = models.ForeignKey("compras.EntidadComercial", on_delete=models.PROTECT, null=True, blank=True)
+    despacho = models.ForeignKey(
+        "despachos.Despacho",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="movimientos_cardex",
+    )
     conteo_origen = models.ForeignKey("ConteoInventario", on_delete=models.PROTECT, null=True, blank=True)
     fecha_hora = models.DateTimeField(auto_now_add=True)
     # Guarda una foto del saldo después del movimiento para consultar el historial.

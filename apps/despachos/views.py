@@ -1,6 +1,8 @@
 import logging
+from decimal import Decimal
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
@@ -13,12 +15,13 @@ from django.views.decorators.http import require_GET, require_POST
 
 from apps.bodega.models import Articulo, BitacoraAuditoria, MovimientoCardex, Obra
 from apps.bodega.respaldo import documento_cardex, encolar_respaldo_cardex
+from apps.empleados.models import Empleado, PerfilUsuario
 from apps.empleados.contexto import contexto_operativo
 from apps.empleados.decorators import facultad_requerida
-from apps.empleados.roles import ADMIN_BODEGA
+from apps.empleados.roles import ADMIN_BODEGA, SUPERVISOR, TECNICO
 from .comprobantes import generar_comprobante_firmado
-from .forms import RecepcionDespachoForm
-from .models import Despacho, RecepcionDespacho
+from .forms import PrepararDespachoForm, RecepcionDespachoForm
+from .models import DetalleDespacho, Despacho, RecepcionDespacho
 
 
 logger = logging.getLogger(__name__)
@@ -33,19 +36,64 @@ def vista_despacho(request):
     contexto.update(modulo_actual=modulo, titulo_panel=modulo["nombre"])
     despachos = _despachos_visibles(request.user, contexto).order_by("-fecha_despacho", "-pk")
     pagina = Paginator(despachos, 10).get_page(request.GET.get("pagina"))
-    contexto.update(pagina=pagina, despachos_recientes=pagina.object_list)
+    contexto.update(
+        pagina=pagina,
+        despachos=pagina.object_list,
+        despachos_recientes=pagina.object_list,
+        puede_despachar=contexto["perm"]["despachar"],
+    )
+    if contexto["perm"]["despachar"]:
+        contexto["obras"] = Obra.objects.filter(
+            estado__in=(Obra.EstadoObra.ACTIVA, Obra.EstadoObra.EN_PROCESO),
+        ).order_by("nombre", "pk")
+        contexto["articulos"] = Articulo.objects.filter(activo=True).order_by("sku", "pk")
+        contexto["receptores_autorizados"] = _receptores_activos()
     return render(request, "despachos/despacho.html", contexto)
+
+
+def _receptores_activos():
+    candidatos = get_user_model().objects.filter(
+        is_active=True,
+        groups__name__in=(SUPERVISOR, TECNICO),
+    ).distinct()
+    perfiles_inactivos = PerfilUsuario.objects.filter(
+        rut__in=Empleado.objects.filter(activo=False).values("rut"),
+    ).values("usuario_id")
+    return candidatos.exclude(pk__in=perfiles_inactivos).order_by(
+        "first_name", "last_name", "username",
+    )
+
+
+def _receptor_es_valido(usuario):
+    if not usuario or not usuario.is_active:
+        return False
+    if not usuario.groups.filter(name__in=(SUPERVISOR, TECNICO)).exists():
+        return False
+    perfil = PerfilUsuario.objects.filter(usuario_id=usuario.pk).values("rut").first()
+    if perfil and Empleado.objects.filter(rut=perfil["rut"], activo=False).exists():
+        return False
+    return True
 
 
 def _despachos_visibles(usuario, contexto):
     despachos = Despacho.objects.filter(tipo_movimiento__iexact="DESPACHO")
-    # Supervisión ve las recepciones pendientes y las que firmó.
-    # El bodeguero ve sus propios despachos. Administración de Bodega puede ver todos.
-    if contexto["recepcion"] and not contexto["perm"]["consultar_despachos"]:
-        despachos = despachos.filter(Q(recepcion__isnull=True) | Q(recepcion__receptor=usuario))
-    elif contexto["rol_actual"] != ADMIN_BODEGA and not contexto["perm"]["consultar_despachos"]:
+    if contexto["perm"]["consultar_despachos"] or contexto["rol_actual"] == ADMIN_BODEGA:
+        pass
+    elif contexto["perm"]["firmar_recepcion"]:
+        despachos = despachos.filter(
+            Q(estado=Despacho.Estado.PENDIENTE_FIRMA, receptor_asignado=usuario)
+            | Q(estado=Despacho.Estado.ANULADO, receptor_asignado=usuario)
+            | Q(estado=Despacho.Estado.CONFIRMADO, recepcion__receptor=usuario)
+        )
+    else:
         despachos = despachos.filter(usuario=usuario)
-    return despachos.select_related("articulo", "usuario", "obra", "recepcion").defer("recepcion__firma")
+    return (
+        despachos.select_related(
+            "articulo", "usuario", "obra", "recepcion", "receptor_asignado",
+        )
+        .prefetch_related("detalles__articulo")
+        .defer("recepcion__firma")
+    )
 
 
 @login_required
@@ -65,8 +113,20 @@ def comprobante_despacho(request, despacho_id):
             " ".join(f"{x},{y}" for x, y in (trazo if len(trazo) > 1 else trazo * 2))
             for trazo in recepcion_firmada.firma
         ]
-    elif contexto["recepcion"]:
+    elif (
+        despacho.estado == Despacho.Estado.PENDIENTE_FIRMA
+        and despacho.receptor_asignado_id == request.user.pk
+        and contexto["perm"]["firmar_recepcion"]
+        and _receptor_es_valido(request.user)
+    ):
         contexto["form_firma"] = RecepcionDespachoForm()
+    contexto["puede_anular"] = (
+        contexto["perm"]["despachar"]
+        and despacho.estado == Despacho.Estado.PENDIENTE_FIRMA
+    )
+    contexto["puede_imprimir"] = (
+        despacho.estado == Despacho.Estado.CONFIRMADO and bool(recepcion_firmada)
+    )
     return render(request, "despachos/despacho.html", contexto)
 
 
@@ -75,9 +135,13 @@ def _obtener_comprobante(usuario, contexto, despacho_id, *, firmado=False):
         raise PermissionDenied
     # El enlace directo al PDF tiene los mismos permisos que la pantalla del comprobante.
     despachos = _despachos_visibles(usuario, contexto)
-    if firmado:
-        despachos = despachos.filter(recepcion__isnull=False).defer(None)
-    return get_object_or_404(despachos, pk=despacho_id)
+    despacho = get_object_or_404(despachos, pk=despacho_id)
+    if firmado and (
+        despacho.estado != Despacho.Estado.CONFIRMADO
+        or not hasattr(despacho, "recepcion")
+    ):
+        raise PermissionDenied("El comprobante solo está disponible después de confirmar la recepción.")
+    return despacho
 
 
 @login_required
@@ -103,25 +167,135 @@ def registrar_recepcion(request, despacho_id):
 
     try:
         with transaction.atomic():
-            # Si dos personas intentan firmar a la vez, la segunda espera y encuentra la firma ya guardada.
             despacho = get_object_or_404(
                 Despacho.objects.select_for_update(), pk=despacho_id,
                 tipo_movimiento__iexact="DESPACHO",
             )
-            previa = RecepcionDespacho.objects.filter(despacho=despacho).first()
-            if previa:
-                messages.info(request, "El despacho ya tiene una recepción firmada.")
-                if previa.receptor_id != request.user.pk:
-                    return redirect("despachos")
+            if (
+                despacho.estado != Despacho.Estado.PENDIENTE_FIRMA
+                or despacho.receptor_asignado_id != request.user.pk
+                or not _receptor_es_valido(request.user)
+            ):
+                raise PermissionDenied("Este despacho no está pendiente para tu usuario.")
+            obra = Obra.objects.select_for_update().get(pk=despacho.obra_id)
+            if obra.estado not in (Obra.EstadoObra.ACTIVA, Obra.EstadoObra.EN_PROCESO):
+                messages.error(request, "La obra ya no admite la confirmación de despachos.")
                 return redirect("comprobante_despacho", despacho_id=despacho_id)
 
-            # La sesión identifica a quien firma. Guardamos su nombre para que el comprobante lo conserve.
+            detalles = list(
+                DetalleDespacho.objects.select_for_update()
+                .filter(despacho=despacho)
+                .order_by("articulo_id", "pk")
+            )
+            if not detalles and despacho.articulo_id and despacho.cantidad:
+                precio = Decimal(despacho.precio_unitario_aplicado or 0)
+                detalle, _ = DetalleDespacho.objects.get_or_create(
+                    despacho=despacho,
+                    articulo_id=despacho.articulo_id,
+                    defaults={
+                        "cantidad": despacho.cantidad,
+                        "costo_unitario_aplicado": precio,
+                        "subtotal": precio * despacho.cantidad,
+                    },
+                )
+                detalles = [detalle]
+            if not detalles:
+                messages.error(request, "El despacho no tiene artículos para confirmar.")
+                return redirect("comprobante_despacho", despacho_id=despacho_id)
+
+            articulos = {
+                articulo.pk: articulo
+                for articulo in Articulo.objects.select_for_update()
+                .filter(pk__in={detalle.articulo_id for detalle in detalles})
+                .order_by("pk")
+            }
+            if len(articulos) != len({detalle.articulo_id for detalle in detalles}):
+                messages.error(request, "Uno de los artículos del despacho ya no existe.")
+                return redirect("comprobante_despacho", despacho_id=despacho_id)
+            for detalle in detalles:
+                articulo = articulos[detalle.articulo_id]
+                if (
+                    not articulo.activo
+                    or articulo.stock_disponible < detalle.cantidad
+                ):
+                    messages.error(
+                        request,
+                        f"Stock insuficiente para confirmar {articulo.sku}.",
+                    )
+                    return redirect("comprobante_despacho", despacho_id=despacho_id)
+
             recepcion = RecepcionDespacho.objects.create(
                 despacho=despacho,
                 receptor=request.user,
                 nombre_receptor=request.user.get_full_name() or request.user.get_username(),
                 firma=form.cleaned_data["firma"],
             )
+            despacho.estado = Despacho.Estado.CONFIRMADO
+            despacho.save(update_fields=["estado"])
+
+            documentos = []
+            costo_total = Decimal("0.00")
+            for detalle in detalles:
+                articulo = articulos[detalle.articulo_id]
+                stock_anterior = articulo.stock_fisico
+                articulo.stock_fisico -= detalle.cantidad
+                articulo.save(update_fields=["stock_fisico"])
+                movimiento = MovimientoCardex.objects.create(
+                    tipo=MovimientoCardex.Tipo.DESPACHO,
+                    articulo=articulo,
+                    usuario=despacho.usuario,
+                    obra=obra,
+                    despacho=despacho,
+                    cantidad=detalle.cantidad,
+                    stock_resultante=articulo.stock_fisico,
+                    costo_unitario=detalle.costo_unitario_aplicado,
+                    documento_referencia=f"DESP-{despacho.pk}",
+                )
+                costo_total += detalle.subtotal
+                documentos.append(documento_cardex(
+                    movimiento,
+                    operacion="despacho_material",
+                    despacho_id=despacho.pk,
+                    sku=articulo.sku,
+                    descripcion=articulo.descripcion,
+                    obra=obra.nombre,
+                    receptor_id=request.user.pk,
+                    costo_unitario_aplicado=str(detalle.costo_unitario_aplicado),
+                ))
+                BitacoraAuditoria.objects.create(
+                    usuario=despacho.usuario,
+                    accion="CREAR",
+                    entidad="MovimientoCardex",
+                    id_registro=movimiento.pk,
+                    valor_anterior={"stock_fisico": stock_anterior},
+                    valor_nuevo={
+                        "stock_fisico": articulo.stock_fisico,
+                        "despacho_id": despacho.pk,
+                        "articulo_id": articulo.pk,
+                        "obra_id": obra.pk,
+                        "cantidad": detalle.cantidad,
+                    },
+                    detalle=f"Salida del despacho {despacho.pk} confirmada.",
+                )
+            obra.sumar_costo_materiales(costo_total)
+            obra.save(update_fields=["costo_materiales"])
+            if documentos:
+                despacho.mongodb_id = documentos[0]["_id"]
+                despacho.save(update_fields=["mongodb_id"])
+            BitacoraAuditoria.objects.create(
+                usuario=request.user,
+                accion="CONFIRMAR",
+                entidad="Despacho",
+                id_registro=despacho.pk,
+                valor_anterior={"estado": Despacho.Estado.PENDIENTE_FIRMA},
+                valor_nuevo={
+                    "estado": Despacho.Estado.CONFIRMADO,
+                    "recepcion_id": recepcion.pk,
+                    "costo_materiales": str(costo_total),
+                },
+                detalle=f"Despacho {despacho.pk} confirmado con firma.",
+            )
+            encolar_respaldo_cardex(documentos)
             BitacoraAuditoria.objects.create(
                 usuario=request.user, accion="CREAR", entidad="RecepcionDespacho",
                 id_registro=recepcion.pk,
@@ -134,6 +308,42 @@ def registrar_recepcion(request, despacho_id):
     else:
         messages.success(request, "Recepción firmada correctamente.")
     return redirect("comprobante_despacho", despacho_id=despacho_id)
+
+
+@facultad_requerida("despachar")
+@require_POST
+def anular_despacho(request, despacho_id):
+    motivo = request.POST.get("motivo", "").strip()
+    if not motivo:
+        messages.error(request, "Ingresa el motivo de anulación.")
+        return redirect("comprobante_despacho", despacho_id=despacho_id)
+    try:
+        with transaction.atomic():
+            despacho = get_object_or_404(
+                Despacho.objects.select_for_update(),
+                pk=despacho_id,
+                tipo_movimiento__iexact="DESPACHO",
+            )
+            if despacho.estado != Despacho.Estado.PENDIENTE_FIRMA:
+                messages.error(request, "Solo se pueden anular despachos pendientes de firma.")
+                return redirect("comprobante_despacho", despacho_id=despacho_id)
+            despacho.estado = Despacho.Estado.ANULADO
+            despacho.save(update_fields=["estado"])
+            BitacoraAuditoria.objects.create(
+                usuario=request.user,
+                accion="ANULAR",
+                entidad="Despacho",
+                id_registro=despacho.pk,
+                valor_anterior={"estado": Despacho.Estado.PENDIENTE_FIRMA},
+                valor_nuevo={"estado": Despacho.Estado.ANULADO, "motivo": motivo},
+                detalle=f"Despacho {despacho.pk} anulado: {motivo}",
+            )
+    except DatabaseError:
+        logger.exception("Falló la anulación del despacho.")
+        messages.error(request, "No se pudo anular el despacho. Vuelve a intentarlo.")
+    else:
+        messages.success(request, "Despacho anulado.")
+    return redirect("despachos")
 
 
 # Quien despacha o firma recepciones puede consultar artículos; solo despachar autoriza el registro.
@@ -173,30 +383,23 @@ def articulo_por_codigo(request):
 def procesar_despacho(request):
     if request.method != "POST":
         return redirect("despachos")
-    obra_id = request.POST.get("obra")
-    articulo_id = request.POST.get("articulo")
-    if not obra_id or not articulo_id:
-        messages.error(request, "Debe seleccionar una obra y un artículo.")
+    form = PrepararDespachoForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, form.errors.as_text())
         return redirect("despachos")
-    try:
-        cantidad = int(request.POST.get("cantidad", "0"))
-    except (TypeError, ValueError):
-        messages.error(request, "La cantidad ingresada no es válida.")
-        return redirect("despachos")
-    if cantidad <= 0:
-        messages.error(request, "La cantidad debe ser mayor que cero.")
-        return redirect("despachos")
-    try:
-        obra_id = int(obra_id)
-        articulo_id = int(articulo_id)
-    except ValueError:
-        messages.error(request, "La obra o el artículo seleccionado no existe.")
-        return redirect("despachos")
+    obra_id = form.cleaned_data["obra"]
+    receptor_id = form.cleaned_data["receptor_asignado"]
+    cantidades_por_articulo = form.cleaned_data["cantidades_por_articulo"]
     try:
         with transaction.atomic():
             obra = Obra.objects.select_for_update().get(pk=obra_id)
-            # Otro despacho del mismo artículo debe esperar hasta que quede guardado el nuevo saldo.
-            articulo = Articulo.objects.select_for_update().get(pk=articulo_id)
+            receptor = get_user_model().objects.get(pk=receptor_id)
+            articulos = {
+                articulo.pk: articulo
+                for articulo in Articulo.objects.select_for_update()
+                .filter(pk__in=cantidades_por_articulo)
+                .order_by("pk")
+            }
             estado_obra = (obra.estado or "").strip().upper().replace(" ", "_")
             if estado_obra not in {
                 Obra.EstadoObra.ACTIVA,
@@ -204,13 +407,23 @@ def procesar_despacho(request):
             }:
                 messages.error(request, "La obra no admite nuevos despachos en su estado actual.")
                 return redirect("despachos")
-            if not articulo.activo:
-                messages.error(request, "El artículo está inactivo y no puede despacharse.")
+            if not _receptor_es_valido(receptor):
+                messages.error(request, "El receptor debe ser un usuario activo con rol Supervisor o Técnico.")
                 return redirect("despachos")
-            stock_anterior = articulo.stock_fisico
-            if articulo.stock_disponible < cantidad:
-                messages.error(request, "Stock insuficiente para realizar el despacho.")
+            if len(articulos) != len(cantidades_por_articulo):
+                messages.error(request, "Uno de los artículos seleccionados no existe.")
                 return redirect("despachos")
+            for articulo_id, cantidad in cantidades_por_articulo.items():
+                articulo = articulos[articulo_id]
+                if not articulo.activo:
+                    messages.error(request, f"El artículo {articulo.sku} está inactivo.")
+                    return redirect("despachos")
+                if articulo.precio_lista is None:
+                    messages.error(request, f"El artículo {articulo.sku} no tiene precio aplicado.")
+                    return redirect("despachos")
+                if articulo.stock_disponible < cantidad:
+                    messages.error(request, f"Stock insuficiente para {articulo.sku}.")
+                    return redirect("despachos")
             numero_presupuesto = obra.numero_presupuesto.strip()
             tecnico_responsable = obra.tecnico_responsable.strip()
             # Las obras antiguas pueden seguir recibiendo despachos hasta que se prepare su ficha.
@@ -218,53 +431,49 @@ def procesar_despacho(request):
             if obra_preparada and not (numero_presupuesto and tecnico_responsable):
                 messages.error(request, "La obra necesita un número de presupuesto y un técnico responsable.")
                 return redirect("despachos")
-            if obra_preparada and articulo.precio_lista is None:
-                messages.error(request, "El artículo necesita un precio de lista para confirmar el despacho.")
-                return redirect("despachos")
-
-            articulo.stock_fisico = stock_anterior - cantidad
-            articulo.save(update_fields=["stock_fisico"])
-            if articulo.precio_lista is not None:
-                obra.sumar_costo_materiales(cantidad * articulo.precio_lista)
-                obra.save(update_fields=["costo_materiales"])
-            movimiento = MovimientoCardex.objects.create(
-                tipo=MovimientoCardex.Tipo.DESPACHO, articulo=articulo, obra=obra,
-                cantidad=cantidad, usuario=request.user, stock_resultante=articulo.stock_fisico,
-                costo_unitario=articulo.precio_lista,
-            )
+            articulo_unico = next(iter(articulos.values())) if len(articulos) == 1 else None
+            cantidad_unica = next(iter(cantidades_por_articulo.values())) if len(articulos) == 1 else None
             despacho = Despacho.objects.create(
-                articulo=articulo, obra=obra, cantidad=cantidad, usuario=request.user,
-                mongodb_id=str(movimiento.pk),
+                articulo=articulo_unico, obra=obra, cantidad=cantidad_unica,
+                usuario=request.user, receptor_asignado=receptor,
+                estado=Despacho.Estado.PENDIENTE_FIRMA,
                 numero_presupuesto=numero_presupuesto,
                 presupuesto_aplicado=obra.presupuesto_asignado if obra_preparada else None,
                 tecnico_responsable=tecnico_responsable,
-                precio_unitario_aplicado=articulo.precio_lista,
-            )
-            BitacoraAuditoria.objects.create(
-                usuario=request.user, accion="CREAR", entidad="MovimientoCardex",
-                id_registro=movimiento.pk, valor_anterior={"stock_fisico": stock_anterior},
-                valor_nuevo={
-                    "stock_fisico": articulo.stock_fisico, "despacho_id": despacho.pk,
-                    "articulo_id": articulo.pk, "obra_id": obra.pk, "cantidad": cantidad,
-                },
-                detalle=f"Despacho {despacho.pk} confirmado.",
-            )
-            documento = documento_cardex(
-                movimiento, operacion="despacho_material", despacho_id=despacho.pk,
-                dispositivo=request.POST.get("dispositivo", "tablet_operativa"),
-                geo_ubicacion={"latitud": obra.latitud, "longitud": obra.longitud},
-                tag_iot=request.POST.get("tag_iot", ""), sku=articulo.sku,
-                descripcion=articulo.descripcion, obra=obra.nombre,
-                numero_presupuesto=despacho.numero_presupuesto,
-                tecnico_responsable=despacho.tecnico_responsable,
                 precio_unitario_aplicado=(
-                    str(despacho.precio_unitario_aplicado) if despacho.precio_unitario_aplicado is not None else None
+                    articulo_unico.precio_lista if articulo_unico else None
                 ),
             )
-            # El respaldo se ejecuta solo si se confirma la transacción de inventario.
-            encolar_respaldo_cardex([documento])
-    except (Articulo.DoesNotExist, Obra.DoesNotExist):
-        messages.error(request, "La obra o el artículo seleccionado no existe.")
+            lineas = []
+            for articulo_id, cantidad in cantidades_por_articulo.items():
+                articulo = articulos[articulo_id]
+                costo = Decimal(articulo.precio_lista or 0).quantize(Decimal("0.01"))
+                lineas.append(DetalleDespacho(
+                    despacho=despacho,
+                    articulo=articulo,
+                    cantidad=cantidad,
+                    costo_unitario_aplicado=costo,
+                    subtotal=costo * cantidad,
+                ))
+            DetalleDespacho.objects.bulk_create(lineas)
+            BitacoraAuditoria.objects.create(
+                usuario=request.user,
+                accion="CREAR",
+                entidad="Despacho",
+                id_registro=despacho.pk,
+                valor_nuevo={
+                    "estado": despacho.estado,
+                    "obra_id": obra.pk,
+                    "receptor_asignado_id": receptor.pk,
+                    "detalles": [
+                        {"articulo_id": linea.articulo_id, "cantidad": linea.cantidad}
+                        for linea in lineas
+                    ],
+                },
+                detalle=f"Despacho {despacho.pk} preparado para firma.",
+            )
+    except (Articulo.DoesNotExist, Obra.DoesNotExist, get_user_model().DoesNotExist):
+        messages.error(request, "La obra, el receptor o uno de los artículos no existe.")
         return redirect("despachos")
     except DatabaseError:
         logger.exception("Falló la transacción de despacho.")

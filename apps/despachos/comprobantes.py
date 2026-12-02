@@ -30,12 +30,22 @@ def generar_comprobante_firmado(despacho, recepcion):
         "ValorComprobante", parent=estilos["Normal"], textColor=tinta, leading=15,
     )
     zona = ZoneInfo("America/Santiago")
+    detalles = list(despacho.detalles.select_related("articulo").all())
+    if not detalles and despacho.articulo_id and despacho.cantidad:
+        detalles = [{
+            "articulo": despacho.articulo,
+            "cantidad": despacho.cantidad,
+            "costo_unitario_aplicado": despacho.precio_unitario_aplicado or 0,
+            "subtotal": despacho.valor_aplicado or 0,
+        }]
+    receptor = despacho.receptor_asignado
     campos = (
         ("Fecha de despacho", despacho.fecha_despacho.astimezone(zona).strftime("%d/%m/%Y %H:%M")),
         ("Obra", despacho.obra.nombre),
-        ("Artículo", f"{despacho.articulo.sku} · {despacho.articulo.descripcion}"),
-        ("Cantidad", f"{despacho.cantidad} {despacho.articulo.unidad_medida}"),
         ("Responsable del despacho", despacho.usuario.get_full_name() or despacho.usuario.username),
+        ("Receptor asignado", (
+            receptor.get_full_name() or receptor.username if receptor else "No registrado"
+        )),
         ("Recibido por", recepcion.nombre_receptor),
         ("Fecha de recepción", recepcion.fecha_recepcion.astimezone(zona).strftime("%d/%m/%Y %H:%M")),
     )
@@ -50,6 +60,23 @@ def generar_comprobante_firmado(despacho, recepcion):
             Paragraph(nombre, etiqueta),
             Paragraph(escape(dato), valor),
             Spacer(1, 12),
+        ]))
+    contenido.append(Paragraph("Artículos entregados", etiqueta))
+    for detalle in detalles:
+        articulo = detalle["articulo"] if isinstance(detalle, dict) else detalle.articulo
+        cantidad = detalle["cantidad"] if isinstance(detalle, dict) else detalle.cantidad
+        costo = (
+            detalle["costo_unitario_aplicado"]
+            if isinstance(detalle, dict) else detalle.costo_unitario_aplicado
+        )
+        subtotal = detalle["subtotal"] if isinstance(detalle, dict) else detalle.subtotal
+        linea = (
+            f"{articulo.sku} · {articulo.descripcion} — {cantidad} "
+            f"{articulo.unidad_medida} · costo unitario {costo} · subtotal {subtotal}"
+        )
+        contenido.append(KeepTogether([
+            Paragraph(escape(linea), valor),
+            Spacer(1, 8),
         ]))
 
     escala = 0.65

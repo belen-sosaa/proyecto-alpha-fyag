@@ -63,11 +63,20 @@ class UsoInternoYAjusteTests(TestCase):
     def test_uso_interno_web_exito_y_trazabilidad(self):
         self.client.force_login(self.bodeguero)
         url = reverse("uso_interno_crear")
+        panel_bodega = self.client.get(reverse("bodega_web"))
+        self.assertContains(panel_bodega, "Uso interno")
+        self.assertContains(
+            panel_bodega,
+            f'<a class="accion" href="{url}">Registrar uso interno</a>',
+        )
+        self.assertNotContains(panel_bodega, f'href="{reverse("ajuste_crear")}"')
         pagina = self.client.get(url)
         self.assertEqual(pagina.status_code, 200)
         self.assertContains(pagina, "Registrar uso interno")
         self.assertContains(pagina, reverse("uso_interno_crear"))
         self.assertNotContains(pagina, reverse("ajuste_crear"))
+        self.assertEqual(pagina.context["modulo_actual"]["clave"], "bodega")
+        self.assertContains(pagina, f'href="{url}" aria-current="page">Uso interno</a>')
 
         respuesta = self.client.post(url, {
             "articulo_id": self.articulo.pk,
@@ -187,11 +196,16 @@ class UsoInternoYAjusteTests(TestCase):
     def test_ajuste_incremento_y_disminucion_con_auditoria(self):
         self.client.force_login(self.admin_bodega)
         url = reverse("ajuste_crear")
+        panel_bodega = self.client.get(reverse("bodega_web"))
+        self.assertContains(panel_bodega, "Ajuste de stock")
+        self.assertContains(panel_bodega, f'href="{url}"')
         pagina = self.client.get(url)
         self.assertEqual(pagina.status_code, 200)
         self.assertContains(pagina, "Registrar ajuste de inventario")
         self.assertContains(pagina, reverse("uso_interno_crear"))
         self.assertContains(pagina, reverse("ajuste_crear"))
+        self.assertEqual(pagina.context["modulo_actual"]["clave"], "bodega")
+        self.assertContains(pagina, f'href="{url}" aria-current="page">Ajuste de stock</a>')
 
         # Incremento (+4 -> 14)
         with self.captureOnCommitCallbacks(execute=True):

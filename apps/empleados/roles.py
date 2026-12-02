@@ -7,11 +7,12 @@ ADMIN_BODEGA = "Administrador de Bodega"
 BODEGUERO = "Bodeguero"
 FINANZAS = "Administrativo de Finanzas"
 SUPERVISOR = "Supervisor de Obra"
+TECNICO = "Técnico"
 AUDITOR = "Auditor"
 RRHH = "Encargado de Recursos Humanos"
 ADMIN_GENERAL_LEGADO = "Administrador General"
 
-ROLES = (GERENTE, ADMIN_TI, ADMIN_BODEGA, BODEGUERO, FINANZAS, SUPERVISOR, AUDITOR, RRHH)
+ROLES = (GERENTE, ADMIN_TI, ADMIN_BODEGA, BODEGUERO, FINANZAS, SUPERVISOR, TECNICO, AUDITOR, RRHH)
 SIN_ROL = "Sin rol"
 
 # Cada módulo define su etiqueta, icono, ruta y descripción.
@@ -34,6 +35,7 @@ ACCESO = {
     BODEGUERO: ("panel", "catalogo", "despacho", "merma", "compras"),
     FINANZAS: ("panel", "compras", "cardex"),
     SUPERVISOR: ("panel", "despacho"),
+    TECNICO: ("panel", "despacho"),
     AUDITOR: ("panel", "cardex", "catalogo"),
     ADMIN_GENERAL_LEGADO: ("panel", "catalogo", "cardex"),
 }
@@ -59,7 +61,7 @@ FACULTADES = {
     "consultar_despachos": (FINANZAS, GERENTE),
     "gestionar_entidades": (FINANZAS,),
     "gestionar_obras": (ADMIN_BODEGA,),
-    "firmar_recepcion": (SUPERVISOR,),
+    "firmar_recepcion": (SUPERVISOR, TECNICO),
     "registrar_conteo": (BODEGUERO, ADMIN_BODEGA),
     "ver_conteos": (BODEGUERO, ADMIN_BODEGA, GERENTE, AUDITOR),
     "registrar_factura": (FINANZAS, ADMIN_BODEGA),

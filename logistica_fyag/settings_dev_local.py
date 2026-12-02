@@ -9,7 +9,7 @@ os.environ.setdefault("DB_HOST", "127.0.0.1")
 os.environ.setdefault("MONGO_URI", "mongodb://127.0.0.1:27017")
 os.environ.setdefault("MONGO_DB_NAME", "fyag_dev_local")
 
-from .settings_pruebas import *  # noqa: F401,F403
+from .settings import *  # noqa: F401,F403
 
 DEBUG = True
 ALLOWED_HOSTS = ["localhost", "127.0.0.1"]

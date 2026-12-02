@@ -68,12 +68,13 @@
   {% if modulo_actual.clave == "inicio" %}
     {% include "empleados/inicio.html" %}
   {% elif modulo_actual.clave == "bodega" %}
-    {% if perm.despachar or perm.registrar_merma or perm.registrar_devolucion %}
+    {% if perm.despachar or perm.registrar_merma or perm.registrar_devolucion or perm.registrar_factura or perm.confirmar_ingreso %}
       <div class="operaciones-bodega">
         {% if perm.despachar %}
           <section class="panel panel-bodega" aria-labelledby="salida-a-obra">
             <div class="panel-cabecera">
               <h2 id="salida-a-obra"><i class="fas fa-truck-fast" aria-hidden="true"></i> Despacho a obra</h2>
+              <a class="accion" href="{% url 'despachos' %}">Preparar despacho</a>
             </div>
             {% if ultimo_despacho %}
               <p class="bodega-indicador">
@@ -104,6 +105,33 @@
             {% else %}
               <p class="bodega-indicador">Sin mermas ni devoluciones recientes.</p>
             {% endif %}
+          </section>
+        {% endif %}
+        {% if perm.registrar_merma %}
+          <section class="panel panel-bodega" aria-labelledby="uso-interno">
+            <div class="panel-cabecera">
+              <h2 id="uso-interno"><i class="fas fa-dolly" aria-hidden="true"></i> Uso interno</h2>
+              <a class="accion" href="{% url 'uso_interno_crear' %}">Registrar uso interno</a>
+            </div>
+            <p class="bodega-indicador">Registra consumos y traslados internos de materiales con trazabilidad en Cardex.</p>
+          </section>
+        {% endif %}
+        {% if perm.registrar_devolucion %}
+          <section class="panel panel-bodega" aria-labelledby="ajuste-stock">
+            <div class="panel-cabecera">
+              <h2 id="ajuste-stock"><i class="fas fa-sliders" aria-hidden="true"></i> Ajuste de stock</h2>
+              <a class="accion" href="{% url 'ajuste_crear' %}">Registrar ajuste</a>
+            </div>
+            <p class="bodega-indicador">Regulariza existencias con autorización y trazabilidad en Cardex.</p>
+          </section>
+        {% endif %}
+        {% if perm.registrar_factura or perm.confirmar_ingreso %}
+          <section class="panel panel-bodega" aria-labelledby="entradas-materiales">
+            <div class="panel-cabecera">
+              <h2 id="entradas-materiales"><i class="fas fa-arrow-right-to-bracket" aria-hidden="true"></i> Entradas de materiales</h2>
+              <a class="accion" href="{% url 'compras' %}">Gestionar entradas</a>
+            </div>
+            <p class="bodega-indicador">Registra documentos de compra y confirma ingresos autorizados al inventario.</p>
           </section>
         {% endif %}
       </div>
