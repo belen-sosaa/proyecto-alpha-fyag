@@ -428,7 +428,7 @@
           {% if modulo_actual.subnavegacion %}
             <nav aria-label="Secciones del módulo" class="subnavegacion-modulo">
               {% for enlace in modulo_actual.subnavegacion %}
-                <a class="boton boton-secundario" href="{{ enlace.url }}"{% if request.path == enlace.url %} aria-current="page"{% endif %}>{{ enlace.nombre }}</a>
+                <a class="boton boton-secundario" href="{{ enlace.url }}"{% if request.path == enlace.url or modulo_actual.clave == "compras" and enlace.url == modulos_operativos.compras.url %} aria-current="page"{% endif %}>{{ enlace.nombre }}</a>
               {% endfor %}
             </nav>
           {% endif %}

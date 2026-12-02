@@ -12,7 +12,7 @@ MODULOS_OPERATIVOS = (
     ("despacho", "Despachos", "fa-truck-fast", "despachos"),
     ("catalogo", "Catálogo", "fa-boxes-stacked", "catalogo_listar"),
     ("auditoria", "Auditoría", "fa-clipboard-check", "auditoria"),
-    ("compras", "Compras", "fa-cart-shopping", "compras"),
+    ("compras", "Entradas", "fa-cart-shopping", "compras"),
     ("finanzas", "Finanzas", "fa-coins", "finanzas"),
     ("administracion", "Empleados", "fa-users", "empleados:empleados"),
     ("reportes", "Reportes", "fa-chart-bar", "reportes:inicio"),
@@ -37,6 +37,7 @@ def contexto_operativo(usuario):
             or permisos["ver_catalogo"]
             or permisos["ver_conteos"]
             or "cardex" in accesos
+            or "compras" in accesos
         ),
         "despacho": permisos["despachar"] or permisos["consultar_despachos"] or recepcion,
         "catalogo": permisos["ver_catalogo"],
@@ -59,13 +60,15 @@ def contexto_operativo(usuario):
     secundarios = {
         "bodega": [
             ("Recepción de despachos" if recepcion and not permisos["despachar"] else "Despachos", "despachos", visibles["despacho"]),
+            ("Uso interno", "uso_interno_crear", permisos["registrar_merma"]),
+            ("Ajuste de stock", "ajuste_crear", permisos["registrar_devolucion"]),
+            ("Entradas", "compras", visibles["compras"]),
             ("Conteos", "conteos", permisos["ver_conteos"]),
             ("Catálogo", "catalogo_listar", permisos["ver_catalogo"]),
         ],
         "finanzas": [
             ("Reposición", "reposiciones", permisos["solicitar_reposicion"] or permisos["resolver_reposicion"]),
             ("Auditoría", "auditoria", visibles["auditoria"]),
-            ("Compras", "compras", visibles["compras"]),
             ("Clientes y Proveedores", "entidades", permisos["gestionar_entidades"]),
             ("Últimos precios", "ultimos_precios", permisos["ver_costos"]),
         ],
@@ -75,7 +78,7 @@ def contexto_operativo(usuario):
                 for nombre, ruta, permitido in opciones if permitido]
         for grupo, opciones in secundarios.items()
     }
-    padres = {"despacho": "bodega", "catalogo": "bodega", "auditoria": "finanzas", "compras": "finanzas"}
+    padres = {"despacho": "bodega", "catalogo": "bodega", "auditoria": "finanzas", "compras": "bodega"}
     for clave, modulo in menu.items():
         modulo["grupo"] = padres.get(clave, clave)
         modulo["subnavegacion"] = secundarios.get(modulo["grupo"], [])

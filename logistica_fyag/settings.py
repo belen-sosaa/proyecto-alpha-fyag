@@ -8,9 +8,13 @@
 # For the full list of settings and their values, see
 # https://docs.djangoproject.com/en/4.2/ref/settings/
 import os
+import secrets
+import sys
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from dotenv import load_dotenv
+from django.core.exceptions import ImproperlyConfigured
 
 # DIRECTORIO PRINCIPAL DEL PROYECTO
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -18,11 +22,29 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Cargar las variables del archivo .env.
 load_dotenv(BASE_DIR / ".env")
 
+_ENVIRONMENT = os.environ.get("DJANGO_ENVIRONMENT", "").strip().lower()
+_IS_TEST_RUN = _ENVIRONMENT == "test" or any(argument == "test" for argument in sys.argv[1:])
+_IS_READ_ONLY_CONFIG_CHECK = any(argument == "check" for argument in sys.argv[1:]) or (
+    any(argument == "makemigrations" for argument in sys.argv[1:])
+    and "--check" in sys.argv[1:]
+    and "--dry-run" in sys.argv[1:]
+)
+_ALLOW_LOCAL_FALLBACKS = (
+    _IS_TEST_RUN
+    or _ENVIRONMENT in {"development", "local", "staging"}
+    or (_IS_READ_ONLY_CONFIG_CHECK and _ENVIRONMENT not in {"production", "qa"})
+)
+ENVIRONMENT = _ENVIRONMENT or ("testing" if _IS_TEST_RUN else "production")
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/4.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
+if not SECRET_KEY:
+    if not _ALLOW_LOCAL_FALLBACKS:
+        raise ImproperlyConfigured("Configura DJANGO_SECRET_KEY para ejecutar la aplicación.")
+    SECRET_KEY = secrets.token_urlsafe(50)
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.getenv("DEBUG", "False").lower() == "true"
@@ -90,24 +112,116 @@ WSGI_APPLICATION = 'logistica_fyag.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/4.2/ref/settings/#databases
 
-# PostgreSQL en Neon: base de datos relacional de Django.
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.environ["DB_NAME"],
-        "USER": os.environ["DB_USER"],
-        "PASSWORD": os.environ["DB_PASSWORD"],
-        "HOST": os.environ["DB_HOST"],
-        "PORT": os.getenv("DB_PORT", "5432"),
-        "OPTIONS": {
-            "sslmode": "require",
-        },
+# Pruebas siempre usan una base aislada, incluso si hay credenciales de producción en el entorno.
+_VARIABLES_POSTGRESQL = ("DB_NAME", "DB_USER", "DB_PASSWORD", "DB_HOST")
+_POSTGRESQL_CONFIGURADO = all(os.environ.get(nombre) for nombre in _VARIABLES_POSTGRESQL)
+
+if _IS_TEST_RUN:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": ":memory:",
+        }
     }
-}
+elif _ENVIRONMENT == "qa":
+    if not _POSTGRESQL_CONFIGURADO:
+        raise ImproperlyConfigured(
+            "QA requiere DB_NAME, DB_USER, DB_PASSWORD y DB_HOST para validar la conexión principal."
+        )
+    try:
+        _conexion_qa = urlsplit(os.environ["QA_DATABASE_URL"])
+        _host_qa = _conexion_qa.hostname or ""
+        _puerto_qa = _conexion_qa.port or 5432
+    except (KeyError, ValueError) as error:
+        raise ImproperlyConfigured(
+            "Configura QA_DATABASE_URL con la conexión directa de Neon de pruebas."
+        ) from error
+
+    QA_NEON_BRANCH_ID = os.environ.get("QA_NEON_BRANCH_ID", "")
+    MONGO_URI = os.environ.get("MONGO_URI", "")
+    _MONGO_DB_PRINCIPAL = os.environ.get("MONGO_DB_NAME", "")
+    MONGO_DB_NAME = os.environ.get("QA_MONGO_DB_NAME", "")
+    _HOST_POSTGRESQL_PRINCIPAL = os.environ["DB_HOST"].lower().replace("-pooler.", ".")
+    if (
+        _conexion_qa.scheme not in {"postgres", "postgresql"}
+        or not _host_qa.endswith(".neon.tech")
+        or "-pooler." in _host_qa
+        or _host_qa.lower().replace("-pooler.", ".") == _HOST_POSTGRESQL_PRINCIPAL
+        or not (_conexion_qa.username and _conexion_qa.password and _conexion_qa.path.strip("/"))
+    ):
+        raise ImproperlyConfigured(
+            "QA_DATABASE_URL debe apuntar a una rama directa de pruebas distinta de la conexión habitual."
+        )
+    if (
+        not QA_NEON_BRANCH_ID.startswith("br-")
+        or not MONGO_URI
+        or not _MONGO_DB_PRINCIPAL
+        or not MONGO_DB_NAME.endswith("_qa")
+        or MONGO_DB_NAME.lower() == _MONGO_DB_PRINCIPAL.lower()
+    ):
+        raise ImproperlyConfigured(
+            "Indica una rama QA y una base MongoDB distinta de la habitual que termine en _qa."
+        )
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": unquote(_conexion_qa.path.lstrip("/")),
+            "USER": unquote(_conexion_qa.username),
+            "PASSWORD": unquote(_conexion_qa.password),
+            "HOST": _host_qa,
+            "PORT": _puerto_qa,
+            "OPTIONS": {"sslmode": "require", "connect_timeout": 12},
+        }
+    }
+elif _ENVIRONMENT in {"development", "local"}:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db_local.sqlite3",
+        }
+    }
+elif _POSTGRESQL_CONFIGURADO:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": os.environ["DB_NAME"],
+            "USER": os.environ["DB_USER"],
+            "PASSWORD": os.environ["DB_PASSWORD"],
+            "HOST": os.environ["DB_HOST"],
+            "PORT": os.getenv("DB_PORT", "5432"),
+            "OPTIONS": {
+                "sslmode": "require",
+            },
+        }
+    }
+elif _ALLOW_LOCAL_FALLBACKS:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": (
+                ":memory:"
+                if _IS_READ_ONLY_CONFIG_CHECK
+                else BASE_DIR / "db_staging.sqlite3"
+            ),
+        }
+    }
+else:
+    raise ImproperlyConfigured(
+        "Configura DB_NAME, DB_USER, DB_PASSWORD y DB_HOST para ejecutar la aplicación."
+    )
 
 # MongoDB Atlas: almacenamiento documental mediante PyMongo.
-MONGO_URI = os.environ["MONGO_URI"]
-MONGO_DB_NAME = os.environ["MONGO_DB_NAME"]
+if not _IS_TEST_RUN and _ENVIRONMENT != "qa":
+    MONGO_URI = os.environ.get("MONGO_URI")
+    MONGO_DB_NAME = os.environ.get("MONGO_DB_NAME")
+if _IS_TEST_RUN:
+    MONGO_URI = "mongodb://127.0.0.1:27017"
+    MONGO_DB_NAME = "fyag_test"
+elif _ENVIRONMENT != "qa" and (not MONGO_URI or not MONGO_DB_NAME):
+    if not _ALLOW_LOCAL_FALLBACKS:
+        raise ImproperlyConfigured("Configura MONGO_URI y MONGO_DB_NAME para ejecutar la aplicación.")
+    MONGO_URI = "mongodb://127.0.0.1:27017"
+    MONGO_DB_NAME = "fyag_local"
 
 # Password validation
 # https://docs.djangoproject.com/en/4.2/ref/settings/#auth-password-validators
@@ -168,5 +282,6 @@ LOGOUT_REDIRECT_URL = "login"
 SESSION_COOKIE_AGE = 900
 SESSION_SAVE_EVERY_REQUEST = True
 
-# Claves Fernet bancarias: primera para escritura, restantes para lectura durante rotación.
-BANK_DATA_KEYS = tuple(k.strip() for k in os.getenv("FYAG_BANK_DATA_KEYS", "").split(",") if k.strip())
+if _IS_TEST_RUN:
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+    EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"

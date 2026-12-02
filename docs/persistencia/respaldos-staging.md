@@ -21,16 +21,16 @@ El horario es un ejemplo. Para confirmar el trabajo programado, comprueba que te
 
 ## Cierre de staging
 
-Ejecuta los tres primeros pasos en el entorno aislado de staging y las pruebas con la configuración de test.
+Define `DJANGO_ENVIRONMENT=staging` en el entorno aislado. Configura las credenciales PostgreSQL y MongoDB para servicios compartidos; sin ellas, el módulo usa SQLite y Mongo locales. Las pruebas fuerzan una base SQLite en memoria independiente.
 
 ```shell
-python manage.py collectstatic --noinput --settings=logistica_fyag.settings_staging
-python manage.py migrate --noinput --settings=logistica_fyag.settings_staging
-python manage.py cargar_datos_staging --settings=logistica_fyag.settings_staging
-python manage.py test --settings=logistica_fyag.settings_pruebas
+python manage.py collectstatic --noinput
+python manage.py migrate --noinput
+python manage.py cargar_datos_staging
+python manage.py test
 ```
 
-Programa `python manage.py procesar_cardex_mongo --settings=logistica_fyag.settings_staging` como tarea recurrente del entorno, por ejemplo cada minuto. Ejecuta la tarea con las mismas conexiones de staging que usa la aplicación. Si falla una escritura, la tarea registra el error y conserva el envío. En la próxima ejecución toma los pendientes cuya espera haya vencido.
+Programa `python manage.py procesar_cardex_mongo` como tarea recurrente del entorno, por ejemplo cada minuto. Ejecuta la tarea con las mismas conexiones de staging que usa la aplicación. Si falla una escritura, la tarea registra el error y conserva el envío. En la próxima ejecución toma los pendientes cuya espera haya vencido.
 
 Para comprobar concurrencia, usa dos usuarios de bodega y dos obras activas sobre un artículo de demostración con una sola unidad. Envía ambos despachos al mismo tiempo. Verifica stock final cero y un solo despacho, un solo movimiento y un solo envío pendiente o documento confirmado. La prueba automatizada `apps.despachos.tests.DespachoConcurrenteTests` realiza este caso con dos conexiones independientes de PostgreSQL en una base de pruebas de Django.
 
