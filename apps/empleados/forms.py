@@ -18,6 +18,7 @@ MAX_INTENTOS_FALLIDOS = 5
 DURACION_BLOQUEO = timedelta(minutes=15)
 
 
+# Relaciona RUT y cuenta de acceso, rechazando credenciales o fichas de empleado inactivas.
 @transaction.atomic
 def autenticar_rut(request, rut, password):
     empleado = Empleado.objects.select_for_update().filter(rut=rut).first()
@@ -57,18 +58,22 @@ def autenticar_rut(request, rut, password):
     return None
 
 
+# Define los campos y validaciones que se aceptan en AccesoRUTForm.
 class AccesoRUTForm(forms.Form):
     rut = forms.CharField(label="RUT", max_length=12)
     password = forms.CharField(label="Contraseña", strip=False, widget=forms.PasswordInput)
 
+    # Inicializa AccesoRUTForm con los datos y opciones necesarios para esta instancia.
     def __init__(self, request=None, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.request = request
         self.usuario = None
 
+    # Normaliza y valida el identificador tributario antes de usarlo en la ficha.
     def clean_rut(self):
         return normalizar_rut(self.cleaned_data["rut"])
 
+    # Valida la coherencia entre los campos antes de aceptar los datos de AccesoRUTForm.
     def clean(self):
         datos = super().clean()
         rut = datos.get("rut")
@@ -79,10 +84,12 @@ class AccesoRUTForm(forms.Form):
                 raise forms.ValidationError("RUT o contraseña incorrectos, o cuenta inactiva.")
         return datos
 
+    # Entrega a Django la cuenta autenticada por el formulario de acceso.
     def get_user(self):
         return self.usuario
 
 
+# Define los campos y validaciones que se aceptan en FotoPerfilForm.
 class FotoPerfilForm(forms.ModelForm):
     MAX_TAMANO = 2 * 1024 * 1024
     FORMATOS = {
@@ -92,6 +99,7 @@ class FotoPerfilForm(forms.ModelForm):
         ".webp": "WEBP",
     }
 
+    # Declara las opciones que Django usa para construir el modelo o formulario de FotoPerfilForm.
     class Meta:
         model = PerfilUsuario
         fields = ("foto_perfil",)
@@ -101,6 +109,7 @@ class FotoPerfilForm(forms.ModelForm):
             }),
         }
 
+    # Valida formato y tamano de la imagen antes de permitir su almacenamiento.
     def clean_foto_perfil(self):
         archivo = self.cleaned_data.get("foto_perfil")
         if not archivo or not hasattr(archivo, "image"):
@@ -115,6 +124,7 @@ class FotoPerfilForm(forms.ModelForm):
         return archivo
 
 
+# Define los campos y validaciones que se aceptan en EmpleadoForm.
 class EmpleadoForm(forms.ModelForm):
     rol = forms.ChoiceField(label="Rol de acceso", choices=[(rol, rol) for rol in ROLES])
     password = forms.CharField(
@@ -122,6 +132,7 @@ class EmpleadoForm(forms.ModelForm):
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
     )
 
+    # Inicializa EmpleadoForm con los datos y opciones necesarios para esta instancia.
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["rut"].widget.attrs.update({
@@ -164,6 +175,7 @@ class EmpleadoForm(forms.ModelForm):
         usuario.groups.remove(*usuario.groups.filter(name__in=(*ROLES, ADMIN_GENERAL_LEGADO)))
         usuario.groups.add(grupo)
 
+    # Declara las opciones que Django usa para construir el modelo o formulario de EmpleadoForm.
     class Meta:
         model = Empleado
         fields = (
@@ -175,9 +187,11 @@ class EmpleadoForm(forms.ModelForm):
             for campo in ("fecha_ingreso", "fecha_termino_contrato")
         }
 
+    # Normaliza y valida el identificador tributario antes de usarlo en la ficha.
     def clean_rut(self):
         return normalizar_rut(self.cleaned_data["rut"])
 
+    # Valida la coherencia entre los campos antes de aceptar los datos de EmpleadoForm.
     def clean(self):
         datos = super().clean()
         rut = datos.get("rut")

@@ -13,7 +13,9 @@ from apps.empleados.roles import AUDITOR, BODEGUERO
 from .models import Articulo, BitacoraAuditoria, Categoria, ConteoInventario, DetalleConteoInventario, MovimientoCardex
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class ConteosInventarioTests(TestCase):
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     @classmethod
     def setUpTestData(cls):
         Usuario = get_user_model()
@@ -26,9 +28,11 @@ class ConteosInventarioTests(TestCase):
         cls.b = Articulo.objects.create(sku="B", descripcion="Válvula", categoria=categoria, stock_fisico=5)
         cls.c = Articulo.objects.create(sku="C", descripcion="Cable", categoria=categoria, stock_fisico=4)
 
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     def setUp(self):
         self.client.force_login(self.bodeguero)
 
+    # Envia el conteo como JSON para ejercitar la misma ruta que un cliente de la API.
     def _post_api(self, *lineas):
         return self.client.post(
             reverse("registrar_conteo"),
@@ -39,6 +43,7 @@ class ConteosInventarioTests(TestCase):
             content_type="application/json",
         )
 
+    # Verifica el escenario: api conserva el saldo historico y filtra discrepancias.
     def test_api_conserva_el_saldo_historico_y_filtra_discrepancias(self):
         respuesta = self._post_api((self.a.pk, 0), (self.b.pk, 5), (self.c.pk, 7))
         self.assertEqual(respuesta.status_code, 201)
@@ -73,6 +78,7 @@ class ConteosInventarioTests(TestCase):
         self.assertEqual(historial.context["pagina"].object_list[0].discrepancias, 2)
         self.assertContains(self.client.get(reverse("auditoria")), "Ver reporte del conteo")
 
+    # Verifica el escenario: formulario permite registrar y consultar un conteo sin diferencias.
     def test_formulario_permite_registrar_y_consultar_un_conteo_sin_diferencias(self):
         url = reverse("nuevo_conteo")
         self.assertContains(self.client.get(reverse("bodega_web")), reverse("conteos"))
@@ -92,6 +98,7 @@ class ConteosInventarioTests(TestCase):
         self.assertContains(self.client.get(reporte_url), conteo.observacion)
         self.assertEqual(self.client.get(reverse("api_discrepancias_conteo", args=[conteo.pk])).json(), [])
 
+    # Verifica el escenario: datos invalidos no guardan conteos parciales.
     def test_datos_invalidos_no_guardan_conteos_parciales(self):
         for lineas in (
             (), ((self.a.pk, -1),), ((self.a.pk, True),), ((self.a.pk, 2**31),),
@@ -102,12 +109,14 @@ class ConteosInventarioTests(TestCase):
         self.assertFalse(ConteoInventario.objects.exists())
         self.assertFalse(BitacoraAuditoria.objects.exists())
 
+    # Verifica el escenario: auditor puede consultar pero no registrar.
     def test_auditor_puede_consultar_pero_no_registrar(self):
         self.client.force_login(self.auditor)
         self.assertEqual(self.client.get(reverse("conteos")).status_code, 200)
         self.assertEqual(self.client.get(reverse("nuevo_conteo")).status_code, 403)
         self.assertEqual(self._post_api((self.a.pk, 0)).status_code, 403)
 
+    # Verifica el escenario: fallo de auditoria revierte el conteo y sus detalles.
     def test_fallo_de_auditoria_revierte_el_conteo_y_sus_detalles(self):
         with (
             patch("apps.bodega.conteos.BitacoraAuditoria.objects.create", side_effect=IntegrityError),
@@ -117,6 +126,7 @@ class ConteosInventarioTests(TestCase):
         self.assertFalse(ConteoInventario.objects.exists())
         self.assertFalse(DetalleConteoInventario.objects.exists())
 
+    # Verifica el escenario: base de datos rechaza articulos repetidos y stock negativo.
     def test_base_de_datos_rechaza_articulos_repetidos_y_stock_negativo(self):
         conteo = ConteoInventario.objects.create(usuario=self.bodeguero)
         DetalleConteoInventario.objects.create(conteo=conteo, articulo=self.a, stock_sistema=10, stock_fisico=9)
@@ -126,6 +136,7 @@ class ConteosInventarioTests(TestCase):
                     conteo=conteo, articulo=articulo, stock_sistema=10, stock_fisico=stock,
                 )
 
+# Verifica el escenario: conteo inventario str.
 def test_conteo_inventario_str(self):
     conteo = ConteoInventario(usuario=get_user_model().objects.create_user(username="usuario"))
     self.assertEqual(str(conteo), f"Conteo de {conteo.usuario} el {conteo.fecha.strftime('%d/%m/%Y %H:%M:%S')}")

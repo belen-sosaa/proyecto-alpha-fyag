@@ -124,5 +124,6 @@ def permisos_de(user):
     }}
 
 
+# Convierte una facultad de la matriz de permisos en una decision booleana de autorizacion.
 def puede(user, facultad):
     return permisos_de(user).get(facultad, False) is True

@@ -5,12 +5,14 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+# Crea la tabla de perfiles solo cuando no existe para admitir instalaciones previas.
 def crear_tabla_si_falta(apps, schema_editor):
     perfil = apps.get_model('bodega', 'PerfilUsuario')
     if perfil._meta.db_table not in schema_editor.connection.introspection.table_names():
         schema_editor.create_model(perfil)
 
 
+# Ordena los cambios de esquema y datos; las dependencias indican que migraciones deben existir antes.
 class Migration(migrations.Migration):
 
     dependencies = [

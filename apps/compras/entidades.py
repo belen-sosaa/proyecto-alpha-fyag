@@ -15,7 +15,9 @@ from apps.empleados.contexto import contexto_operativo
 from .models import ContactoEntidad, EntidadComercial, FacturaCompra
 
 
+# Define los campos y validaciones que se aceptan en EntidadForm.
 class EntidadForm(forms.ModelForm):
+    # Declara las opciones que Django usa para construir el modelo o formulario de EntidadForm.
     class Meta:
         model = EntidadComercial
         fields = [
@@ -25,6 +27,7 @@ class EntidadForm(forms.ModelForm):
         ]
         labels = {"rut": "RUT", "razon_social": "Razón social"}
 
+    # Normaliza y valida el identificador tributario antes de usarlo en la ficha.
     def clean_rut(self):
         rut = self.cleaned_data["rut"]
         if self.instance.pk and rut == self.instance.rut:
@@ -35,10 +38,12 @@ class EntidadForm(forms.ModelForm):
             raise forms.ValidationError("Ya existe una entidad con este RUT.")
         return rut
 
+    # Valida el RUT del representante cuando se proporciona; admite el campo opcional vacio.
     def clean_rut_representante(self):
         rut = self.cleaned_data["rut_representante"]
         return normalizar_rut(rut) if rut else ""
 
+    # Impide cambiar el tipo comercial si eso dejaria documentos u obras asociados a un tipo incompatible.
     def clean_tipo_entidad(self):
         tipo = self.cleaned_data["tipo_entidad"]
         if self.instance.pk and tipo != self.instance.tipo_entidad:
@@ -49,11 +54,14 @@ class EntidadForm(forms.ModelForm):
         return tipo
 
 
+# Define los campos y validaciones que se aceptan en ContactoForm.
 class ContactoForm(forms.ModelForm):
+    # Declara las opciones que Django usa para construir el modelo o formulario de ContactoForm.
     class Meta:
         model = ContactoEntidad
         fields = ["nombre", "rut", "cargo", "correo", "telefono"]
 
+    # Normaliza y valida el identificador tributario antes de usarlo en la ficha.
     def clean_rut(self):
         rut = self.cleaned_data["rut"]
         return normalizar_rut(rut) if rut else ""
@@ -64,6 +72,7 @@ ContactosFormSet = forms.inlineformset_factory(
 )
 
 
+# Gestiona la ficha y sus contactos dentro de una transaccion, con acceso restringido a Finanzas.
 @never_cache
 @facultad_requerida("gestionar_entidades")
 @require_http_methods(["GET", "POST"])

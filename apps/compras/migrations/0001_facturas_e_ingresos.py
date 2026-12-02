@@ -7,9 +7,11 @@ import django.db.models.deletion
 from apps.bodega.migration_operations import AddFieldIfMissing
 
 
+# Adapta el estado de migraciones a una tabla existente para conservar sus registros.
 class ReutilizarTabla(migrations.CreateModel):
     reversible = False
 
+    # Inspecciona el esquema existente para agregar el campo sin duplicar columnas creadas previamente.
     def database_forwards(self, app_label, schema_editor, from_state, to_state):
         modelo = to_state.apps.get_model(app_label, self.name)
         if not self.allow_migrate_model(schema_editor.connection.alias, modelo):
@@ -61,6 +63,7 @@ ESTADOS_INGRESO = [
 ]
 
 
+# Ordena los cambios de esquema y datos; las dependencias indican que migraciones deben existir antes.
 class Migration(migrations.Migration):
 
     initial = True

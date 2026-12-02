@@ -40,10 +40,12 @@ from apps.empleados.roles import ADMIN_BODEGA
 logger = logging.getLogger(__name__)
 
 
+# Utiliza autenticacion por RUT y registra los accesos rechazados en la bitacora.
 class AccesoView(LoginView):
     template_name = "empleados/login.html"
     authentication_form = AccesoRUTForm
 
+    # Audita intentos de acceso rechazados sin almacenar la contrasena ni el token de sesion.
     def form_invalid(self, form):
         identificador = (self.request.POST.get("rut") or "").strip().upper()
         try:
@@ -92,10 +94,12 @@ class AccesoView(LoginView):
         return super().form_invalid(form)
 
 
+# Acepta cierre de sesion mediante POST para evitar cierres provocados por enlaces GET.
 class CerrarSesionView(LogoutView):
     http_method_names = ["post", "options"]
 
 
+# Permite recuperar el formulario de login obsoleto sin relajar la proteccion CSRF de otras operaciones.
 @never_cache
 def fallo_csrf(request, reason=""):
     if request.method != "POST" or not request.resolver_match or request.resolver_match.url_name != "login":
@@ -112,6 +116,7 @@ def fallo_csrf(request, reason=""):
     }, status=403)
 
 
+# Guarda o elimina la foto del usuario autenticado y comunica errores de validacion.
 @login_required
 @require_POST
 def actualizar_perfil(request):
@@ -157,6 +162,7 @@ def actualizar_perfil(request):
     return redirect(destino)
 
 
+# Calcula alertas y resumen operativo sin exponer importes a roles que no pueden ver costos.
 def indicadores_inicio(contexto):
     permisos = contexto["perm"]
     with timezone.override("America/Santiago"):
@@ -219,6 +225,7 @@ def indicadores_inicio(contexto):
             )
 
 
+# Reune indicadores y movimientos recientes para la portada del usuario autenticado.
 @login_required
 def vista_inicio(request):
     contexto = contexto_operativo(request.user)
@@ -236,6 +243,7 @@ def vista_inicio(request):
     return render(request, "bodega/bodega.html", contexto)
 
 
+# Presenta el modulo solicitado verificando que forme parte de los accesos del usuario.
 @login_required
 def vista_panel_operativo(request):
     contexto = contexto_operativo(request.user)
@@ -264,12 +272,14 @@ def vista_panel_operativo(request):
     return render(request, "bodega/bodega.html", contexto)
 
 
+# Prepara los datos comunes de navegacion de las pantallas de recursos humanos.
 def contexto_empleados(usuario, titulo):
     contexto = contexto_operativo(usuario)
     contexto.update(titulo_panel=titulo, modulo_actual=contexto["modulos_operativos"]["administracion"])
     return contexto
 
 
+# Lista fichas de personal y aplica la busqueda permitida para el rol.
 @never_cache
 @facultad_requerida("ver_empleados")
 @require_safe
@@ -287,6 +297,7 @@ def empleados(request):
     return render(request, "empleados/empleados.html", contexto)
 
 
+# Muestra la ficha laboral del empleado solicitado bajo los permisos de recursos humanos.
 @never_cache
 @facultad_requerida("ver_empleados")
 @require_safe
@@ -296,6 +307,7 @@ def detalle_empleado(request, pk):
     return render(request, "empleados/empleados.html", contexto)
 
 
+# Guarda ficha y acceso juntos para evitar empleados sin cuenta o cuentas duplicadas ante un error.
 @never_cache
 @facultad_requerida("gestionar_empleados")
 @require_http_methods(["GET", "POST"])

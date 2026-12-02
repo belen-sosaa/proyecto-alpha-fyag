@@ -6,6 +6,7 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+# Recupera las barreras de inmutabilidad despues de reconstruir las tablas en SQLite.
 def recrear_triggers_sqlite(apps, schema_editor):
     if schema_editor.connection.vendor != 'sqlite':
         return
@@ -22,6 +23,7 @@ def recrear_triggers_sqlite(apps, schema_editor):
         """)
 
 
+# Ordena los cambios de esquema y datos; las dependencias indican que migraciones deben existir antes.
 class Migration(migrations.Migration):
 
     dependencies = [

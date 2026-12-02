@@ -1,3 +1,4 @@
+// Busqueda diferida de obras para evitar consultas por cada pulsacion y selecciones obsoletas.
 document.querySelectorAll("[data-obra-autocomplete]").forEach((root) => {
   // El usuario ve el nombre, mientras que el formulario envía el ID de la obra seleccionada.
   const texto = root.querySelector("[data-obra-texto]");
@@ -9,6 +10,7 @@ document.querySelectorAll("[data-obra-autocomplete]").forEach((root) => {
   let controller;
   let version = 0;
 
+  // Retira las sugerencias y la seleccion anterior para evitar enviar una obra que ya no coincide.
   function limpiarLista() {
     lista.replaceChildren();
     lista.hidden = true;

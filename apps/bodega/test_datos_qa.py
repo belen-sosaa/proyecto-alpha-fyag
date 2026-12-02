@@ -6,7 +6,9 @@ from .management.commands.preparar_datos_qa import cargar_postgres
 from .models import Articulo, Categoria, Obra
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class DatosQATests(TestCase):
+    # Verifica el escenario: carga repetible conserva stock y facturas.
     def test_carga_repetible_conserva_stock_y_facturas(self):
         fichas = cargar_postgres()
         filtro = Articulo.objects.get(sku="QA-FYAG-FILTRO")
@@ -24,6 +26,7 @@ class DatosQATests(TestCase):
         filtro.refresh_from_db()
         self.assertEqual(filtro.stock_fisico, 12)
 
+    # Verifica el escenario: colision con proveedor ajeno revierte la carga.
     def test_colision_con_proveedor_ajeno_revierte_la_carga(self):
         EntidadComercial.objects.create(rut="99999997-2", razon_social="Empresa existente")
 
@@ -33,6 +36,7 @@ class DatosQATests(TestCase):
         self.assertFalse(Obra.objects.exists())
         self.assertFalse(FacturaCompra.objects.exists())
 
+    # Verifica el escenario: comando requiere configuracion qa.
     def test_comando_requiere_configuracion_qa(self):
         with self.assertRaisesMessage(CommandError, "DJANGO_ENVIRONMENT=qa"):
             call_command("preparar_datos_qa")

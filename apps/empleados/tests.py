@@ -17,7 +17,9 @@ from .roles import ADMIN_TI, FINANZAS, GERENTE, RRHH, BODEGUERO, rol_principal
 from .models import Empleado
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class RecursosHumanosTests(TestCase):
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     @classmethod
     def setUpTestData(cls):
         cls.usuarios = {}
@@ -27,6 +29,7 @@ class RecursosHumanosTests(TestCase):
             cls.usuarios[rol] = usuario
         PerfilUsuario.objects.create(usuario=cls.usuarios[RRHH], rut="11.111.118-9")
 
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     def setUp(self):
         self.datos = {
             "rol": BODEGUERO, "password": "Acceso-Inicial-739!",
@@ -35,6 +38,7 @@ class RecursosHumanosTests(TestCase):
             "tipo_contrato": "Plazo fijo", "fecha_termino_contrato": "2027-01-01", "activo": "on",
         }
 
+    # Verifica el escenario: acceso por rut y gestion de ficha.
     def test_acceso_por_rut_y_gestion_de_ficha(self):
         listado = reverse("empleados:empleados")
         self.assertRedirects(
@@ -61,6 +65,7 @@ class RecursosHumanosTests(TestCase):
         self.assertFalse(usuario.is_active)
         self.assertEqual(get_user_model().objects.count(), 5)
 
+    # Verifica el escenario: ficha inactiva bloquea login y sesion existente.
     def test_ficha_inactiva_bloquea_login_y_sesion_existente(self):
         self.client.force_login(self.usuarios[RRHH])
         self.client.post(reverse("empleados:crear"), self.datos)
@@ -84,6 +89,7 @@ class RecursosHumanosTests(TestCase):
         self.assertEqual(respuesta_login.status_code, 200)
         self.assertContains(respuesta_login, "cuenta inactiva")
 
+    # Verifica el escenario: autenticar rut bloquea ficha inactiva aunque usuario siga activo.
     def test_autenticar_rut_bloquea_ficha_inactiva_aunque_usuario_siga_activo(self):
         self.client.force_login(self.usuarios[RRHH])
         self.client.post(reverse("empleados:crear"), self.datos)
@@ -99,6 +105,7 @@ class RecursosHumanosTests(TestCase):
         self.assertEqual(respuesta.status_code, 200)
         self.assertFalse(usuario.is_active)
 
+    # Verifica el escenario: permisos de consulta y edicion.
     def test_permisos_de_consulta_y_edicion(self):
         empleado = Empleado.objects.create(
             rut="11111111-1", nombres="Persona", apellidos="Prueba", cargo="Técnico", fecha_ingreso="2026-11-01",
@@ -117,6 +124,7 @@ class RecursosHumanosTests(TestCase):
                 self.assertEqual(self.client.get(detalle).status_code, 403)
                 self.assertEqual(self.client.post(reverse("empleados:crear"), self.datos).status_code, 403)
 
+    # Verifica el escenario: rechaza rut duplicado y fechas invertidas.
     def test_rechaza_rut_duplicado_y_fechas_invertidas(self):
         self.client.force_login(self.usuarios[RRHH])
         nueva = reverse("empleados:crear")
@@ -127,6 +135,7 @@ class RecursosHumanosTests(TestCase):
         duplicado = self.client.post(nueva, {**self.datos, "rut": "11111111-1"})
         self.assertEqual(duplicado.status_code, 200)
 
+    # Verifica el escenario: alta con acceso y edicion sin duplicar usuario.
     def test_alta_con_acceso_y_edicion_sin_duplicar_usuario(self):
         self.client.force_login(self.usuarios[RRHH])
         respuesta = self.client.post(reverse("empleados:crear"), self.datos)
@@ -158,6 +167,7 @@ class RecursosHumanosTests(TestCase):
         self.assertEqual(perfil.rut, "11111112-K")
         self.assertTrue(usuario.check_password("Nueva-Clave-827!"))
 
+    # Verifica el escenario: error al crear perfil revierte ficha y usuario.
     def test_error_al_crear_perfil_revierte_ficha_y_usuario(self):
         from unittest.mock import patch
         from django.db import IntegrityError
@@ -170,6 +180,7 @@ class RecursosHumanosTests(TestCase):
         self.assertFalse(Empleado.objects.exists())
         self.assertEqual(get_user_model().objects.count(), cantidad)
 
+    # Verifica el escenario: cuenta preexistente con otro rut no se sobrescribe.
     def test_cuenta_preexistente_con_otro_rut_no_se_sobrescribe(self):
         self.client.force_login(self.usuarios[RRHH])
         usuario = get_user_model().objects.create_user(username="11111111-1", password="Original-982!")
@@ -180,7 +191,9 @@ class RecursosHumanosTests(TestCase):
         self.assertTrue(usuario.check_password("Original-982!"))
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class AccesoCsrfTests(TestCase):
+    # Verifica el escenario: formulario desactualizado permite reintentar con un token valido.
     def test_formulario_desactualizado_permite_reintentar_con_un_token_valido(self):
         usuario = get_user_model().objects.create_user(
             username="seguridad_login",
@@ -213,7 +226,9 @@ class AccesoCsrfTests(TestCase):
         )
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class AuditoriaAccesoTests(TestCase):
+    # Verifica el escenario: intento fallido registra contexto seguro para usuario conocido.
     def test_intento_fallido_registra_contexto_seguro_para_usuario_conocido(self):
         usuario = get_user_model().objects.create_user(
             username="usuario_auditable", password="clave-correcta",
@@ -239,6 +254,7 @@ class AuditoriaAccesoTests(TestCase):
         if "sesion_fingerprint" in contexto:
             self.assertNotEqual(contexto["sesion_fingerprint"], clave_sesion)
 
+    # Verifica el escenario: intento fallido con rut desconocido admite usuario nulo.
     def test_intento_fallido_con_rut_desconocido_admite_usuario_nulo(self):
         respuesta = self.client.post(
             reverse("login"),
@@ -252,7 +268,9 @@ class AuditoriaAccesoTests(TestCase):
         self.assertTrue(evento.valor_nuevo["contexto"]["identificador_fingerprint"])
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class SalidaTests(TestCase):
+    # Verifica el escenario: salida pide confirmacion y cierra sesion por post con csrf.
     def test_salida_pide_confirmacion_y_cierra_sesion_por_post_con_csrf(self):
         usuario = get_user_model().objects.create_user(username="cuenta_de_prueba")
         cliente = Client(enforce_csrf_checks=True)
@@ -288,7 +306,9 @@ class SalidaTests(TestCase):
         self.assertRedirects(cliente.get(inicio), f"{reverse('login')}?next={inicio}")
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class FotoPerfilTests(TestCase):
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     def setUp(self):
         directorio_media = tempfile.TemporaryDirectory()
         self.addCleanup(directorio_media.cleanup)
@@ -308,6 +328,7 @@ class FotoPerfilTests(TestCase):
         self.cliente.force_login(self.usuario)
         self.url = reverse("perfil_actualizar")
 
+    # Genera una imagen de prueba en memoria para validar la carga de fotos sin archivos personales.
     @staticmethod
     def imagen(formato="JPEG", tamano=(8, 8), **opciones):
         buffer = BytesIO()
@@ -318,6 +339,7 @@ class FotoPerfilTests(TestCase):
         )
         return buffer.getvalue()
 
+    # Verifica el escenario: subir y eliminar foto de perfil.
     def test_subir_y_eliminar_foto_de_perfil(self):
         respuesta = self.cliente.post(self.url, {
             "foto_perfil": SimpleUploadedFile(
@@ -344,6 +366,7 @@ class FotoPerfilTests(TestCase):
         self.assertFalse(self.perfil.foto_perfil)
         self.assertFalse(self.perfil.foto_perfil.storage.exists(nombre_archivo))
 
+    # Verifica el escenario: rechaza extension incompatible y archivo mayor a dos mib.
     def test_rechaza_extension_incompatible_y_archivo_mayor_a_dos_mib(self):
         png = self.imagen("PNG")
         respuesta = self.cliente.post(self.url, {
@@ -370,6 +393,7 @@ class FotoPerfilTests(TestCase):
         mensajes = list(get_messages(respuesta.wsgi_request))
         self.assertTrue(any("no puede superar 2 MB" in mensaje.message for mensaje in mensajes))
 
+    # Verifica el escenario: actualizacion de foto requiere csrf.
     def test_actualizacion_de_foto_requiere_csrf(self):
         cliente = Client(enforce_csrf_checks=True)
         cliente.force_login(self.usuario)

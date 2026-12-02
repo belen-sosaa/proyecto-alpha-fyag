@@ -43,6 +43,7 @@ def asegurar_nombre_categoria_unico(apps, schema_editor):
     )
 
 
+# Ordena los cambios de esquema y datos; las dependencias indican que migraciones deben existir antes.
 class Migration(migrations.Migration):
 
     dependencies = [

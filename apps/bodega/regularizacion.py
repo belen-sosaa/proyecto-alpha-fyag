@@ -22,10 +22,12 @@ from .models import (
 logger = logging.getLogger(__name__)
 
 
+# Define los campos y validaciones que se aceptan en MotivoForm.
 class MotivoForm(forms.Form):
     motivo = forms.CharField(label="Motivo", max_length=2000, widget=forms.Textarea(attrs={"rows": 3}))
 
 
+# Define los campos y validaciones que se aceptan en CorreccionForm.
 class CorreccionForm(MotivoForm):
     cantidad_correcta = forms.IntegerField(
         label="Cantidad correcta del movimiento original", min_value=0, max_value=MAX_STOCK,
@@ -33,6 +35,7 @@ class CorreccionForm(MotivoForm):
     )
 
 
+# Bloquea el conteo y el articulo para aplicar su diferencia una sola vez y dejar auditoria.
 @transaction.atomic
 def regularizar_detalle(usuario, detalle_id, motivo):
     if not puede(usuario, "regularizar_conteo"):
@@ -87,6 +90,7 @@ def sentido_original(movimiento):
     raise ValidationError("El historial de este movimiento no permite determinar su efecto sobre el stock.")
 
 
+# Compensa el error con un nuevo movimiento y conserva intacto el registro original.
 @transaction.atomic
 def corregir_movimiento(usuario, movimiento_id, cantidad_correcta, motivo):
     if not puede(usuario, "corregir_movimiento"):
@@ -127,6 +131,7 @@ def corregir_movimiento(usuario, movimiento_id, cantidad_correcta, motivo):
     return compensacion
 
 
+# Solicita el motivo y aplica la regularizacion autorizada de una diferencia de inventario.
 @facultad_requerida("regularizar_conteo")
 @require_http_methods(["GET", "POST"])
 def aprobar_discrepancia(request, detalle_id):
@@ -151,6 +156,7 @@ def aprobar_discrepancia(request, detalle_id):
     return render(request, "bodega/regularizacion.html", contexto)
 
 
+# Muestra la trazabilidad del movimiento y ofrece correccion solo a quienes tienen permiso.
 @facultad_requerida("reporte_cardex")
 @require_http_methods(["GET", "POST"])
 def detalle_movimiento(request, movimiento_id):

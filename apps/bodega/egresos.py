@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 ERROR_GUARDADO = "No se pudo registrar el egreso. Vuelve a intentarlo."
 
 
+# Define los campos y validaciones que se aceptan en MermaForm.
 class MermaForm(forms.Form):
     articulo_id = forms.ModelChoiceField(
         queryset=Articulo.objects.order_by("sku"), label="Artículo",
@@ -41,6 +42,7 @@ class MermaForm(forms.Form):
     )
 
 
+# Define los campos y validaciones que se aceptan en DevolucionForm.
 class DevolucionForm(MermaForm):
     proveedor_id = forms.ModelChoiceField(
         queryset=EntidadComercial.proveedores().order_by("razon_social", "pk"),
@@ -57,6 +59,7 @@ EGRESOS = {
 }
 
 
+# Selecciona el formulario de merma o devolucion y aplica los permisos de esa operacion.
 @login_required
 @require_http_methods(["GET", "POST"])
 def vista_egreso(request, tipo):
@@ -95,10 +98,12 @@ def vista_egreso(request, tipo):
     return render(request, "bodega/egreso.html", contexto)
 
 
+# Unifica el formato de error para que el cliente identifique campos y causa del rechazo.
 def _error_json(codigo, mensaje, estado, campos=None):
     return JsonResponse({"codigo": codigo, "mensaje": mensaje, "campos": campos or {}}, status=estado)
 
 
+# Transforma el cuerpo JSON en datos del formulario de egreso correspondiente.
 def _datos_json(request, tipo):
     try:
         datos = json.loads(request.body)
@@ -118,6 +123,7 @@ def _datos_json(request, tipo):
     return datos
 
 
+# Valida permiso y datos de la API antes de descontar existencias mediante el servicio comun.
 @require_POST
 def registrar_egreso(request, tipo):
     facultad, formulario, _ = EGRESOS[tipo]
@@ -157,6 +163,7 @@ SENTIDOS_AJUSTE = (
 )
 
 
+# Define los campos y validaciones que se aceptan en UsoInternoForm.
 class UsoInternoForm(forms.Form):
     articulo_id = forms.ModelChoiceField(
         queryset=Articulo.objects.order_by("sku"),
@@ -176,12 +183,14 @@ class UsoInternoForm(forms.Form):
         error_messages={"required": "La justificación es obligatoria."},
     )
 
+    # Exige un destino identificable para poder rastrear donde se utilizaron los materiales.
     def clean_destino(self):
         valor = self.cleaned_data["destino"].strip()
         if not valor:
             raise forms.ValidationError("El destino o solicitante es obligatorio.")
         return valor
 
+    # Rechaza motivos vacios o compuestos solo por espacios antes de registrar el movimiento.
     def clean_justificacion(self):
         valor = self.cleaned_data["justificacion"].strip()
         if not valor:
@@ -189,6 +198,7 @@ class UsoInternoForm(forms.Form):
         return valor
 
 
+# Define los campos y validaciones que se aceptan en AjusteInventarioForm.
 class AjusteInventarioForm(forms.Form):
     articulo_id = forms.ModelChoiceField(
         queryset=Articulo.objects.order_by("sku"),
@@ -207,6 +217,7 @@ class AjusteInventarioForm(forms.Form):
         error_messages={"required": "La justificación es obligatoria."},
     )
 
+    # Rechaza motivos vacios o compuestos solo por espacios antes de registrar el movimiento.
     def clean_justificacion(self):
         valor = self.cleaned_data["justificacion"].strip()
         if not valor:
@@ -214,10 +225,12 @@ class AjusteInventarioForm(forms.Form):
         return valor
 
 
+# Restringe los ajustes de inventario a los roles que pueden autorizar cambios de saldo.
 def _puede_ajustar(usuario):
     return rol_principal(usuario) in ROLES_AJUSTE
 
 
+# Registra materiales destinados a uso interno con destino y motivo identificables.
 @login_required
 @require_http_methods(["GET", "POST"])
 def vista_uso_interno(request):
@@ -261,6 +274,7 @@ def vista_uso_interno(request):
     return render(request, "bodega/movimiento_bodega.html", contexto)
 
 
+# Procesa aumentos o disminuciones justificados y muestra validaciones en el formulario.
 @login_required
 @require_http_methods(["GET", "POST"])
 def vista_ajuste(request):
@@ -304,6 +318,7 @@ def vista_ajuste(request):
     return render(request, "bodega/movimiento_bodega.html", contexto)
 
 
+# Extrae campos del movimiento y rechaza JSON que no tenga la estructura esperada.
 def _datos_json_movimiento(request, campos_texto):
     try:
         datos = json.loads(request.body)
@@ -320,6 +335,7 @@ def _datos_json_movimiento(request, campos_texto):
     return datos
 
 
+# Aplica el flujo de consumo interno desde la API con las mismas reglas de la pantalla.
 @require_POST
 def registrar_uso_interno(request):
     if not request.user.is_authenticated:
@@ -355,6 +371,7 @@ def registrar_uso_interno(request):
     }, status=201)
 
 
+# Aplica ajustes desde la API sin permitir cantidades que invaliden el inventario.
 @require_POST
 def registrar_ajuste(request):
     if not request.user.is_authenticated:

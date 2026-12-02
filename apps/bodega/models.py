@@ -13,21 +13,25 @@ from django.utils import timezone
 PARAMETRO_CONDICION = "condition" if DJANGO_VERSION >= (5, 1) else "check"
 
 
+# Agrupa insumos para filtrar y organizar el catalogo.
 class Categoria(models.Model):
     nombre = models.CharField(
         max_length=100,
         unique=True,
     )
 
+    # Declara las opciones que Django usa para construir el modelo o formulario de Categoria.
     class Meta:
         db_table = "bodega_categoria"
         verbose_name = "Categoría"
         verbose_name_plural = "Categorías"
 
+    # Devuelve la etiqueta legible del registro para listados y selectores de Django.
     def __str__(self):
         return self.nombre
 
 
+# Conserva identificacion, existencias y precios del insumo; sus propiedades calculan disponibilidad y alertas.
 class Articulo(models.Model):
     sku = models.CharField(
         max_length=50,
@@ -136,6 +140,7 @@ class Articulo(models.Model):
         editable=False,
     )
 
+    # Declara las opciones que Django usa para construir el modelo o formulario de Articulo.
     class Meta:
         db_table = "bodega_articulo"
         verbose_name = "Insumo"
@@ -147,20 +152,25 @@ class Articulo(models.Model):
             ),
         ]
 
+    # Compara las existencias con el umbral critico que activa las alertas del articulo.
     @property
     def es_stock_critico(self):
         return self.stock_fisico <= self.stock_critico
 
+    # Comprueba si las existencias fisicas alcanzan para la cantidad solicitada.
     def hay_stock(self, cantidad=1):
         return self.stock_fisico >= cantidad
 
+    # Descuenta las unidades comprometidas del stock fisico para conocer lo que puede salir.
     @property
     def stock_disponible(self):
         return max(0, self.stock_fisico - self.stock_comprometido)
 
+    # Centraliza la consulta del nivel critico para los consumidores del modelo.
     def verificar_nivel_critico(self):
         return self.es_stock_critico
 
+    # Ajusta el saldo en memoria y valida sus limites; el llamador debe guardar el modelo.
     def actualizar_stock(self, delta):
         nuevo_stock = self.stock_fisico + delta
         if nuevo_stock < 0:
@@ -205,6 +215,7 @@ class Articulo(models.Model):
         # Al llegar al mínimo conviene reponer. Si el saldo ya es crítico, se usa la alerta más urgente.
         return self.stock_critico < self.stock_fisico <= self.stock_minimo
 
+    # Clasifica el nivel de inventario para mostrar una etiqueta coherente en la interfaz.
     @property
     def estado(self):
         if self.es_stock_critico:
@@ -213,6 +224,7 @@ class Articulo(models.Model):
             return "Stock Bajo"
         return "Stock Normal"
 
+    # Actualiza la etiqueta de stock al guardar, incluso cuando se persisten solo algunos campos.
     def save(self, *args, **kwargs):
         self.estado_registrado = self.estado
 
@@ -228,11 +240,14 @@ class Articulo(models.Model):
 
         return super().save(*args, **kwargs)
 
+    # Devuelve la etiqueta legible del registro para listados y selectores de Django.
     def __str__(self):
         return f"{self.sku} - {self.descripcion}"
 
 
+# Relaciona el destino de los materiales con su estado operativo, presupuesto y costo acumulado.
 class Obra(models.Model):
+    # Enumera valores persistidos y etiquetas visibles; otras reglas comparan estos codigos.
     class TipoServicio(models.TextChoices):
         PROYECTO = "PROYECTO", "Proyecto"
         MANTENCION = "MANTENCION", "Mantención"
@@ -243,6 +258,7 @@ class Obra(models.Model):
         REPUESTOS = "REPUESTOS", "Venta de repuestos"
         MEJORAS = "MEJORAS", "Mejoras"
 
+    # Enumera valores persistidos y etiquetas visibles; otras reglas comparan estos codigos.
     class EstadoObra(models.TextChoices):
         ACTIVA = "ACTIVA", "Activa"
         EN_PROCESO = "EN_PROCESO", "En proceso"
@@ -267,24 +283,29 @@ class Obra(models.Model):
     supervisor_responsable = models.CharField("supervisor responsable", max_length=200, blank=True, db_default="")
     cliente = models.ForeignKey("compras.EntidadComercial", on_delete=models.PROTECT, null=True, blank=True)
 
+    # Acumula el costo del movimiento en la obra usando importes decimales.
     def sumar_costo_materiales(self, monto):
         if monto is not None:
             self.costo_materiales = Decimal(self.costo_materiales or 0) + Decimal(monto)
 
+    # Expone el presupuesto asignado con el nombre usado por los consumidores de la obra.
     @property
     def presupuesto(self):
         return self.presupuesto_asignado
 
+    # Expone el costo de materiales registrado para comparar el consumo de la obra.
     @property
     def costo_acumulado(self):
         return self.costo_materiales
 
+    # Comprueba las condiciones de la obra antes de permitir cambiarla a finalizada.
     def puede_finalizar(self) -> bool:
         return not self.despachos.filter(
             estado="PENDIENTE_FIRMA",
             tipo_movimiento__iexact="DESPACHO",
         ).exists()
 
+    # Devuelve la etiqueta legible del registro para listados y selectores de Django.
     def __str__(self):
         return self.nombre
 
@@ -295,16 +316,20 @@ class RegistroInalterable(models.Model):
     class Meta:
         abstract = True
 
+    # Permite insertar el registro, pero rechaza guardar cambios sobre uno que ya existe.
     def save(self, *args, **kwargs):
         if not self._state.adding:
             raise ValueError(f"{self.nombre_registro} no permite modificaciones.")
         return super().save(*args, **kwargs)
 
+    # Impide el borrado del historial desde el modelo; la base de datos agrega otra barrera.
     def delete(self, *args, **kwargs):
         raise ValueError(f"{self.nombre_registro} no permite eliminaciones.")
 
 
+# Representa un movimiento historico de inventario que se conserva sin edicion ni borrado.
 class MovimientoCardex(RegistroInalterable):
+    # Enumera valores persistidos y etiquetas visibles; otras reglas comparan estos codigos.
     class Tipo(models.TextChoices):
         INGRESO = "INGRESO", "Ingreso"
         DESPACHO = "DESPACHO", "Despacho"
@@ -369,6 +394,7 @@ class MovimientoCardex(RegistroInalterable):
             ),
         ]
 
+    # Valida la coherencia entre los campos antes de aceptar los datos de MovimientoCardex.
     def clean(self):
         super().clean()
         if self.tipo in (self.Tipo.MERMA, self.Tipo.DEVOLUCION) and not (self.justificacion or "").strip():
@@ -377,6 +403,7 @@ class MovimientoCardex(RegistroInalterable):
             raise ValidationError({"proveedor": "Selecciona el proveedor de la devolución."})
 
 
+# Cola SQL de documentos pendientes de enviar a MongoDB; permite recuperarse de fallos de conexion.
 class EnvioCardex(models.Model):
     movimiento = models.OneToOneField(MovimientoCardex, on_delete=models.PROTECT, primary_key=True)
     documento = models.TextField()
@@ -384,6 +411,7 @@ class EnvioCardex(models.Model):
     proximo_intento = models.DateTimeField(db_index=True)
 
 
+# Conserva responsable, fecha y cambios registrados para revisar operaciones sensibles.
 class BitacoraAuditoria(RegistroInalterable):
     nombre_registro = "La bitácora"
 
@@ -415,7 +443,9 @@ class BitacoraAuditoria(RegistroInalterable):
     )
 
 
+# Agrupa una medicion fisica de inventario sin reemplazar el historial de movimientos.
 class ConteoInventario(models.Model):
+    # Enumera valores persistidos y etiquetas visibles; otras reglas comparan estos codigos.
     class Estado(models.TextChoices):
         EN_PROCESO = "EN_PROCESO", "En proceso"
         FINALIZADO = "FINALIZADO", "Finalizado"
@@ -425,32 +455,38 @@ class ConteoInventario(models.Model):
     estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.FINALIZADO, db_default="FINALIZADO")
     observacion = models.TextField(blank=True)
 
+    # Prepara las diferencias entre lo contado y el saldo registrado en el inventario.
     def procesar_discrepancias(self):
         return self.detalles.filter(~Q(stock_fisico=F("stock_sistema")))
 
 
+# Conserva el saldo teorico observado junto con las unidades realmente contadas.
 class DetalleConteoInventario(models.Model):
     conteo = models.ForeignKey(ConteoInventario, related_name="detalles", on_delete=models.PROTECT)
     articulo = models.ForeignKey(Articulo, on_delete=models.PROTECT)
     stock_sistema = models.PositiveIntegerField()
     stock_fisico = models.PositiveIntegerField()
 
+    # Declara las opciones que Django usa para construir el modelo o formulario de DetalleConteoInventario.
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["conteo", "articulo"], name="conteo_articulo_unico"),
         ]
 
+    # Calcula unidades contadas menos unidades teoricas; el signo determina el sentido del ajuste.
     @property
     def diferencia(self):
         return self.stock_fisico - self.stock_sistema
 
 
+# Vincula una diferencia contada con su ajuste para impedir aplicarla mas de una vez.
 class RegularizacionConteo(RegistroInalterable):
     nombre_registro = "La regularización del conteo"
     detalle = models.OneToOneField(DetalleConteoInventario, on_delete=models.PROTECT, related_name="regularizacion")
     movimiento = models.OneToOneField(MovimientoCardex, on_delete=models.PROTECT, related_name="regularizacion")
 
 
+# Relaciona el movimiento original con la compensacion, sin modificar el registro anterior.
 class CorreccionMovimiento(RegistroInalterable):
     nombre_registro = "La corrección del movimiento"
     original = models.OneToOneField(MovimientoCardex, on_delete=models.PROTECT, related_name="correccion")

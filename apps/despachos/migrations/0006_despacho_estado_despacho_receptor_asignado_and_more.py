@@ -6,6 +6,7 @@ from django.db import migrations, models
 from decimal import Decimal
 
 
+# Marca entregas anteriores como confirmadas y crea sus lineas sin volver a descontar stock.
 def migrar_despachos_historicos(apps, schema_editor):
     Despacho = apps.get_model("despachos", "Despacho")
     DetalleDespacho = apps.get_model("despachos", "DetalleDespacho")
@@ -29,6 +30,7 @@ def migrar_despachos_historicos(apps, schema_editor):
         )
 
 
+# Ordena los cambios de esquema y datos; las dependencias indican que migraciones deben existir antes.
 class Migration(migrations.Migration):
 
     dependencies = [

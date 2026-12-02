@@ -20,7 +20,9 @@ from apps.empleados.roles import (
 from .models import Articulo, BitacoraAuditoria, Categoria, EnvioCardex, MovimientoCardex
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class UsoInternoYAjusteTests(TestCase):
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     @classmethod
     def setUpTestData(cls):
         User = get_user_model()
@@ -51,6 +53,7 @@ class UsoInternoYAjusteTests(TestCase):
             stock_comprometido=0,
         )
 
+    # Envia el movimiento por API con el tipo de contenido que espera el servidor.
     def _post_json(self, url_name, payload):
         return self.client.post(
             reverse(url_name),
@@ -60,6 +63,7 @@ class UsoInternoYAjusteTests(TestCase):
 
     # --- USO INTERNO ---
 
+    # Verifica el escenario: uso interno web exito y trazabilidad.
     def test_uso_interno_web_exito_y_trazabilidad(self):
         self.client.force_login(self.bodeguero)
         url = reverse("uso_interno_crear")
@@ -105,6 +109,7 @@ class UsoInternoYAjusteTests(TestCase):
         self.assertEqual(evento.valor_nuevo["tipo"], MovimientoCardex.Tipo.USO_INTERNO)
         self.assertEqual(evento.valor_nuevo["destino"], "Taller central / Juan Pérez")
 
+    # Verifica el escenario: uso interno stock insuficiente y campos vacios rechazados.
     def test_uso_interno_stock_insuficiente_y_campos_vacios_rechazados(self):
         self.client.force_login(self.bodeguero)
         with self.captureOnCommitCallbacks(execute=True) as callbacks:
@@ -193,6 +198,7 @@ class UsoInternoYAjusteTests(TestCase):
 
     # --- AJUSTE ---
 
+    # Verifica el escenario: ajuste incremento y disminucion con auditoria.
     def test_ajuste_incremento_y_disminucion_con_auditoria(self):
         self.client.force_login(self.admin_bodega)
         url = reverse("ajuste_crear")
@@ -255,6 +261,7 @@ class UsoInternoYAjusteTests(TestCase):
         self.assertEqual(ev_dis.valor_nuevo["stock_fisico"], 9)
         self.assertEqual(ev_dis.valor_nuevo["variacion_stock"], -5)
 
+    # Verifica el escenario: ajuste validaciones stock y justificacion.
     def test_ajuste_validaciones_stock_y_justificacion(self):
         self.client.force_login(self.gerente)
         with self.captureOnCommitCallbacks(execute=True) as callbacks:
@@ -330,6 +337,7 @@ class UsoInternoYAjusteTests(TestCase):
                     403,
                 )
 
+    # Verifica el escenario: inalterabilidad cardex para uso interno y ajuste.
     def test_inalterabilidad_cardex_para_uso_interno_y_ajuste(self):
         self.client.force_login(self.admin_bodega)
         self.assertEqual(

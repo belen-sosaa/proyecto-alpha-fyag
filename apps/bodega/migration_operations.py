@@ -2,12 +2,14 @@ from django.db import migrations
 from django.db.migrations.exceptions import IrreversibleError
 
 
+# Operacion de migracion compatible con bases donde la columna ya fue creada.
 class AddFieldIfMissing(migrations.AddField):
     # Registra el campo en el historial de Django.
     #
     # En la base de datos, agrega la columna únicamente si no existe.
     # Se utiliza para reconciliar las columnas verificadas en Neon.
 
+    # Inspecciona el esquema existente para agregar el campo sin duplicar columnas creadas previamente.
     def database_forwards(
         self,
         app_label,

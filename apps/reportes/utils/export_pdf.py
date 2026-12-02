@@ -11,6 +11,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 
+# Convierte valores de celdas a texto apto para el documento PDF.
 def _pdf_value(value):
     if isinstance(value, datetime):
         if timezone.is_aware(value):
@@ -19,6 +20,7 @@ def _pdf_value(value):
     return value
 
 
+# Resume los filtros usados para que la exportacion conserve el contexto de la consulta.
 def _filters_text(filters):
     names = (
         ("fecha_desde", "Desde"), ("fecha_hasta", "Hasta"),
@@ -36,6 +38,7 @@ def _filters_text(filters):
     return " | ".join(items) or "Sin filtros"
 
 
+# Genera el documento PDF con metadatos, filtros y tabla del reporte solicitado.
 def export_pdf(title, user, headers, rows, totals_row, filters, filename):
     buffer = BytesIO()
     doc = SimpleDocTemplate(

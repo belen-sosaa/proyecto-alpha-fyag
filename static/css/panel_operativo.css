@@ -1,3 +1,4 @@
+/* Organiza el panel, el menu lateral y sus estados visuales. */
 .panel-operativo {
   min-height: 100vh;
   --ancho-menu: 15rem;

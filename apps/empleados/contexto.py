@@ -21,6 +21,7 @@ MODULOS_OPERATIVOS = (
 MODULOS_DEL_PANEL = {"bodega", "auditoria", "compras", "finanzas"}
 
 
+# Construye menu y submenus segun facultades, manteniendo las rutas existentes de cada modulo.
 def contexto_operativo(usuario):
     permisos = permisos_de(usuario)
     rol = permisos["rol"]
@@ -57,6 +58,7 @@ def contexto_operativo(usuario):
     if recepcion and not permisos["despachar"]:
         menu["despacho"]["nombre"] = "Recepción de despachos"
     # Las claves de las vistas conservan sus permisos. El sidebar agrupa sus accesos.
+    # Cada enlace secundario conserva su permiso aunque comparta modulo con otros enlaces.
     secundarios = {
         "bodega": [
             ("Recepción de despachos" if recepcion and not permisos["despachar"] else "Despachos", "despachos", visibles["despacho"]),

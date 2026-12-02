@@ -1,3 +1,4 @@
+// Vista previa de importes y gestion de lineas; los calculos definitivos se validan en el servidor.
 (() => {
   const form = document.getElementById("form-compra");
   if (!form) return;
@@ -31,6 +32,7 @@
   const redondearDivision = (numerador, denominador) =>
     (numerador + denominador / 2n) / denominador;
 
+  // Convierte el texto del campo a la escala usada por los calculos monetarios del resumen.
   const leerDecimal = (campo, escala) => {
     if (!campo || campo.value === "") return 0n;
     const valor = Number(campo.value);
@@ -41,6 +43,7 @@
   const elementoLinea = (linea, sufijo) =>
     linea.querySelector(`[name$="-${sufijo}"]`);
 
+  // Aplica descuentos de la linea y prepara importes para el resumen previo al guardado.
   const calcularLinea = (linea) => {
     const articulo = elementoLinea(linea, "articulo_id");
     const cantidad = elementoLinea(linea, "cantidad");
@@ -82,6 +85,7 @@
     };
   };
 
+  // Prorratea el descuento general y asigna los residuos para conservar el total monetario.
   const distribuirDescuento = (montos, descuento) => {
     const baseTotal = montos.reduce((total, monto) => total + monto, 0n);
     if (baseTotal === 0n || descuento === 0n) return montos;
@@ -108,6 +112,7 @@
     return asignaciones.map((item) => montos[item.indice] - item.monto);
   };
 
+  // Compara precio propuesto y costo calculado para mostrar el margen orientativo.
   const actualizarMargen = (datos, netoLinea) => {
     const salida = datos.linea.querySelector("[data-variacion-margen]");
     if (!salida) return;
@@ -142,6 +147,7 @@
       `variación respecto al PMP anterior: ${signo}${formatoPorcentaje.format(variacion)} pp.`;
   };
 
+  // Recalcula los importes mostrados; el servidor vuelve a validar los valores al guardar.
   const actualizarResumen = () => {
     descuentoCabecera?.setCustomValidity("");
     const lineasCalculadas = [...lineas.querySelectorAll("[data-linea-compra]")];
@@ -188,6 +194,7 @@
     datosLineas.forEach((datos, indice) => actualizarMargen(datos, netos[indice]));
   };
 
+  // Habilita los campos pertinentes al tipo de documento sin reutilizar datos incompatibles.
   const ajustarCamposDocumento = () => {
     const tipo = form.querySelector('[name="tipo_documento"]')?.value;
     const origen = form.querySelector("[data-origen-compra]");
@@ -207,6 +214,7 @@
     actualizarResumen();
   };
 
+  // Actualiza indices, identificadores y contador de formularios para que Django reciba las filas correctas.
   const renumerarLineas = () => {
     const filas = [...lineas.querySelectorAll("[data-linea-compra]")];
     cantidadFormularios.value = String(filas.length);
@@ -230,6 +238,7 @@
     });
   };
 
+  // Inserta una fila desde la plantilla y actualiza los controles de las lineas del formulario.
   const agregarLinea = () => {
     if (lineas.querySelectorAll("[data-linea-compra]").length >= maxLineas) return;
     const indice = Number(cantidadFormularios.value);

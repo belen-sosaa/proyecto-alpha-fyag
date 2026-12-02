@@ -1,5 +1,7 @@
+// Formato visual del RUT; la comprobacion del digito verificador corresponde al backend.
 const campoRut = document.getElementById("rut");
 
+// Conserva solo digitos y K para formatear el RUT sin aceptar caracteres ajenos al identificador.
 function caracteresRut(valor) {
   return valor.toUpperCase().replace(/[^0-9K]/g, "");
 }

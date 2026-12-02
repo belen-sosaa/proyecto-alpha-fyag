@@ -14,9 +14,11 @@ from django.db import connection
 from django.utils import timezone
 
 
+# Punto de entrada de manage.py para ejecutar respaldar datos.
 class Command(BaseCommand):
     help = "Genera un respaldo de PostgreSQL y MongoDB empaquetado y cifrado con GPG."
 
+    # Ejecuta respaldar datos y comunica el resultado al operador.
     def handle(self, *args, **options):
         destino = os.getenv("FYAG_BACKUP_DIR")
         huella = os.getenv("FYAG_BACKUP_GPG_FINGERPRINT", "").strip()
@@ -81,6 +83,7 @@ class Command(BaseCommand):
             raise CommandError("No se pudo preparar o publicar el archivo de respaldo.") from error
         self.stdout.write(self.style.SUCCESS(f"Respaldo cifrado generado: {archivo}"))
 
+    # Ejecuta la herramienta externa de respaldo con tiempo limite y sin imprimir sus secretos.
     @staticmethod
     def ejecutar(comando, etapa, **kwargs):
         try:

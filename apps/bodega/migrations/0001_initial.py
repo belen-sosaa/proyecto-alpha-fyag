@@ -5,6 +5,7 @@ from django.db import migrations, models
 import django.db.models.deletion
 
 
+# Ordena los cambios de esquema y datos; las dependencias indican que migraciones deben existir antes.
 class Migration(migrations.Migration):
 
     initial = True

@@ -12,7 +12,9 @@ from apps.empleados.roles import ADMIN_BODEGA, AUDITOR, BODEGUERO, FINANZAS, GER
 from .models import BitacoraAuditoria
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class AuditoriaTests(TestCase):
+    # Verifica el escenario: acceso a consulta y exportacion por rol.
     def test_acceso_a_consulta_y_exportacion_por_rol(self):
         rutas = [reverse("auditoria"), reverse("auditoria_exportar")]
         for ruta in rutas:
@@ -27,6 +29,7 @@ class AuditoriaTests(TestCase):
                 for ruta in rutas:
                     self.assertEqual(self.client.get(ruta).status_code, esperado)
 
+    # Verifica el escenario: filtros coinciden en pantalla y excel.
     def test_filtros_coinciden_en_pantalla_y_excel(self):
         usuario = get_user_model().objects.create_user(username="auditor-operativo")
         usuario.groups.add(Group.objects.create(name=AUDITOR))
@@ -52,6 +55,7 @@ class AuditoriaTests(TestCase):
         self.assertEqual([fila[5] for fila in filas[6:]], ["Intento rechazado de prueba."])
         self.assertEqual(self.client.get(reverse("auditoria_exportar"), {"fecha_desde": "x"}).status_code, 400)
 
+    # Verifica el escenario: editar grupos desde admin registra actor y roles.
     def test_editar_grupos_desde_admin_registra_actor_y_roles(self):
         admin = get_user_model().objects.create_superuser(username="admin-roles")
         usuario = get_user_model().objects.create_user(username="usuario-roles")

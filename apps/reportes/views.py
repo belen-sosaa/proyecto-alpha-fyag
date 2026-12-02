@@ -27,6 +27,7 @@ _CARDEX_COLUMNAS = (
 )
 
 
+# Aplica filtros al historial y carga sus relaciones para evitar consultas repetidas por fila.
 def _movimientos_cardex(filtros):
     movimientos = MovimientoCardex.objects.select_related(
         "articulo", "obra", "usuario", "proveedor",
@@ -50,6 +51,7 @@ def _movimientos_cardex(filtros):
     return movimientos
 
 
+# Convierte movimientos a columnas de reporte y muestra las fechas en la zona horaria activa.
 def _filas_cardex(movimientos):
     for movimiento in movimientos:
         yield (
@@ -63,7 +65,9 @@ def _filas_cardex(movimientos):
         )
 
 
+# Centraliza filtros y calculos para que pantallas y exportaciones usen los mismos resultados.
 class _ReportQueryService:
+    # Inicializa _ReportQueryService con los datos y opciones necesarios para esta instancia.
     def __init__(self, request):
         self.request = request
         self.params = request.GET
@@ -73,6 +77,7 @@ class _ReportQueryService:
             and permisos_de(request.user)["ver_costos"]
         )
 
+    # Valida el formulario de filtros y selecciona la consulta segun el tipo de reporte.
     def _get(self, report_type, form):
         bound = form(self.params)
         valid = bound.is_valid()
@@ -83,6 +88,7 @@ class _ReportQueryService:
             return self._egresos(cleaned, bound, valid)
         return self._inventario(cleaned, bound, valid)
 
+    # Prepara las etiquetas de filtros de compras que se muestran tambien en los archivos exportados.
     def _filters_ingresos(self, cleaned):
         return {
             "fecha_desde": cleaned.get("fecha_desde"),
@@ -93,6 +99,7 @@ class _ReportQueryService:
             "estado": cleaned.get("estado"),
         }
 
+    # Prepara las etiquetas de filtros de salida para mantener contexto en pantalla y exportaciones.
     def _filters_egresos(self, cleaned):
         return {
             "fecha_desde": cleaned.get("fecha_desde"),
@@ -103,6 +110,7 @@ class _ReportQueryService:
             "articulo": cleaned.get("articulo", "").strip(),
         }
 
+    # Describe los filtros aplicados a la consulta de existencias y valorizacion.
     def _filters_inventario(self, cleaned):
         return {
             "categoria": cleaned.get("categoria"),
@@ -110,6 +118,7 @@ class _ReportQueryService:
             "q": cleaned.get("q", "").strip(),
         }
 
+    # Construye filas y totales de documentos de compra respetando sus estados e importes registrados.
     def _ingresos(self, cleaned, form, valid):
         if not valid:
             return {
@@ -238,6 +247,7 @@ class _ReportQueryService:
             "title": "Reporte de ingresos",
         }
 
+    # Consulta salidas de Cardex y conserva los filtros de obra, articulo y tipo de movimiento.
     def _egresos(self, cleaned, form, valid):
         if not valid:
             return {
@@ -315,6 +325,7 @@ class _ReportQueryService:
             "title": "Reporte de egresos",
         }
 
+    # Calcula existencias y valorizacion; las vistas y exportaciones restringen la exposicion de costos.
     def _inventario(self, cleaned, form, valid):
         if not valid:
             return {
@@ -367,6 +378,7 @@ class _ReportQueryService:
             else:
                 estado_label = "normal"
                 estado_display = "Normal"
+            # Los articulos antiguos pueden carecer de PMP; se usan costos de respaldo para valorizar.
             price = (
                 articulo.costo_promedio
                 or articulo.ultimo_costo_compra
@@ -414,11 +426,13 @@ TIPOS_DE_REPORTE = (
 )
 
 
+# Deniega el reporte si el usuario no tiene la facultad requerida para sus datos.
 def _authorize(request, report):
     if not puede(request.user, f"reporte_{report}"):
         raise PermissionDenied("Tu rol no tiene permiso para este reporte.")
 
 
+# Construye las opciones de reportes disponibles segun las facultades del usuario.
 def _navigation_context(request):
     context = contexto_operativo(request.user)
     modulo = context["modulos_operativos"].get("reportes")
@@ -436,11 +450,13 @@ def _navigation_context(request):
     return context
 
 
+# Presenta la seleccion de reportes que el usuario tiene autorizados.
 @login_required
 def inicio(request):
     return render(request, "reportes/inicio.html", _navigation_context(request))
 
 
+# Presenta el reporte de cardex usando los filtros validados y permisos del usuario.
 @facultad_requerida("reporte_cardex")
 @require_GET
 def reporte_cardex(request, formato=None):
@@ -467,6 +483,7 @@ def reporte_cardex(request, formato=None):
     return render(request, "reportes/reporte_cardex.html", contexto)
 
 
+# Combina filtros, filas y totales del reporte con los datos de navegacion.
 def _report_context(request, report, form_class, title):
     context = _navigation_context(request)
     if not context["perm"][f"reporte_{report}"]:
@@ -482,6 +499,7 @@ def _report_context(request, report, form_class, title):
     return context, service
 
 
+# Presenta el reporte de ingresos usando los filtros validados y permisos del usuario.
 @login_required
 def reporte_ingresos(request):
     context, _ = _report_context(
@@ -490,6 +508,7 @@ def reporte_ingresos(request):
     return render(request, "reportes/reporte_ingresos.html", context)
 
 
+# Presenta el reporte de egresos usando los filtros validados y permisos del usuario.
 @login_required
 def reporte_egresos(request):
     context, _ = _report_context(
@@ -498,6 +517,7 @@ def reporte_egresos(request):
     return render(request, "reportes/reporte_egresos.html", context)
 
 
+# Presenta el reporte de inventario usando los filtros validados y permisos del usuario.
 @login_required
 def reporte_inventario(request):
     context, _ = _report_context(
@@ -506,6 +526,7 @@ def reporte_inventario(request):
     return render(request, "reportes/reporte_inventario.html", context)
 
 
+# Exporta ingresos excel conservando filtros y permisos de la consulta.
 @login_required
 def exportar_ingresos_excel(request):
     _authorize(request, "ingresos")
@@ -537,6 +558,7 @@ def exportar_ingresos_excel(request):
     )
 
 
+# Exporta ingresos pdf conservando filtros y permisos de la consulta.
 @login_required
 def exportar_ingresos_pdf(request):
     _authorize(request, "ingresos")
@@ -562,6 +584,7 @@ def exportar_ingresos_pdf(request):
     )
 
 
+# Exporta egresos excel conservando filtros y permisos de la consulta.
 @login_required
 def exportar_egresos_excel(request):
     _authorize(request, "egresos")
@@ -580,6 +603,7 @@ def exportar_egresos_excel(request):
     )
 
 
+# Exporta egresos pdf conservando filtros y permisos de la consulta.
 @login_required
 def exportar_egresos_pdf(request):
     _authorize(request, "egresos")
@@ -598,6 +622,7 @@ def exportar_egresos_pdf(request):
     )
 
 
+# Exporta inventario excel conservando filtros y permisos de la consulta.
 @login_required
 def exportar_inventario_excel(request):
     _authorize(request, "inventario")
@@ -622,6 +647,7 @@ def exportar_inventario_excel(request):
     )
 
 
+# Exporta inventario pdf conservando filtros y permisos de la consulta.
 @login_required
 def exportar_inventario_pdf(request):
     _authorize(request, "inventario")

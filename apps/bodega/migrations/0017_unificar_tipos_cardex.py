@@ -10,6 +10,7 @@ recrear_triggers_sqlite = import_module(
 ).recrear_triggers_sqlite
 
 
+# Ordena los cambios de esquema y datos; las dependencias indican que migraciones deben existir antes.
 class Migration(migrations.Migration):
 
     dependencies = [

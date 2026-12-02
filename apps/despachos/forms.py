@@ -3,10 +3,12 @@ import json
 from django import forms
 
 
+# Define los campos y validaciones que se aceptan en PrepararDespachoForm.
 class PrepararDespachoForm(forms.Form):
     obra = forms.IntegerField(min_value=1)
     receptor_asignado = forms.IntegerField(min_value=1)
 
+    # Valida la coherencia entre los campos antes de aceptar los datos de PrepararDespachoForm.
     def clean(self):
         datos = super().clean()
         if "obra" not in datos or "receptor_asignado" not in datos:
@@ -36,6 +38,7 @@ class PrepararDespachoForm(forms.Form):
         return datos
 
 
+# Define los campos y validaciones que se aceptan en RecepcionDespachoForm.
 class RecepcionDespachoForm(forms.Form):
     firma = forms.CharField(
         max_length=48000,

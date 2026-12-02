@@ -1,3 +1,4 @@
+// Lector de camara y entrada manual compartidos por catalogo, compras y despachos.
 const lector = document.getElementById("lector-codigo");
 const vistaCamara = lector.querySelector("[data-vista-camara]");
 const plantillaVideo = lector.querySelector("[data-plantilla-video]");
@@ -15,6 +16,7 @@ let lectura;
 // Guarda el controlador de la búsqueda actual para poder cancelarla al cerrar o buscar otro código.
 let consulta;
 
+// Dirige el codigo al campo de alta o a la busqueda de un articulo existente segun el formulario.
 function aplicarCodigo(valor, formato) {
   if (!campoAlta) return buscarCodigo(valor, formato);
 
@@ -33,6 +35,7 @@ function aplicarCodigo(valor, formato) {
   campoAlta.focus();
 }
 
+// Libera la captura de video para no mantener la camara encendida al cerrar el lector.
 function detenerCamara() {
   const anterior = lectura;
   lectura = null;
@@ -104,6 +107,7 @@ async function buscarCodigo(valor, formato) {
   }
 }
 
+// Solicita permiso y abre el lector; si no puede usar la camara conserva la entrada manual.
 async function iniciarCamara() {
   if (lectura) return;
   if (!window.isSecureContext) {

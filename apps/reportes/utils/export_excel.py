@@ -7,6 +7,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 
+# Adapta valores al formato admitido por Excel, incluidas fechas y textos potencialmente interpretables.
 def _excel_value(value):
     if isinstance(value, datetime):
         if timezone.is_aware(value):
@@ -22,6 +23,7 @@ def _excel_value(value):
     return value
 
 
+# Resume los filtros usados para que la exportacion conserve el contexto de la consulta.
 def _filters_text(filters):
     names = {
         "fecha_desde": "Desde", "fecha_hasta": "Hasta",
@@ -39,6 +41,7 @@ def _filters_text(filters):
     return " | ".join(items) or "Sin filtros"
 
 
+# Genera encabezados, filas y totales del libro Excel a partir de la misma consulta del reporte.
 def export_workbook(title, headers, rows, totals, filters, filename, ver_costos=True):
     wb = Workbook()
     ws = wb.active

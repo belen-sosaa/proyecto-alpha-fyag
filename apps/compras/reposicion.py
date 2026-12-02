@@ -20,6 +20,7 @@ from .models import SolicitudReposicion
 logger = logging.getLogger(__name__)
 
 
+# Define los campos y validaciones que se aceptan en ReposicionForm.
 class ReposicionForm(forms.Form):
     articulo = forms.ModelChoiceField(
         label="Artículo", queryset=Articulo.objects.filter(activo=True).filter(
@@ -30,6 +31,7 @@ class ReposicionForm(forms.Form):
     motivo = forms.CharField(label="Observación", required=False, max_length=2000, widget=forms.Textarea(attrs={"rows": 3}))
 
 
+# Define los campos y validaciones que se aceptan en DecisionReposicionForm.
 class DecisionReposicionForm(forms.Form):
     estado = forms.ChoiceField(label="Decisión", choices=[
         (SolicitudReposicion.Estado.APROBADA, "Aprobar"),
@@ -38,6 +40,7 @@ class DecisionReposicionForm(forms.Form):
     motivo = forms.CharField(label="Motivo de la decisión", max_length=2000, widget=forms.Textarea(attrs={"rows": 3}))
 
 
+# Verifica el rol y el stock bajo bloqueo antes de crear una reposicion pendiente sin duplicarla.
 @transaction.atomic
 def crear_solicitud(usuario, datos):
     if not puede(usuario, "solicitar_reposicion"):
@@ -58,6 +61,7 @@ def crear_solicitud(usuario, datos):
     return solicitud
 
 
+# Bloquea la solicitud para registrar una unica decision junto con responsable y motivo.
 @transaction.atomic
 def decidir_solicitud(usuario, pk, datos):
     solicitud = get_object_or_404(SolicitudReposicion.objects.select_for_update(), pk=pk)
@@ -75,6 +79,7 @@ def decidir_solicitud(usuario, pk, datos):
     return solicitud
 
 
+# Asocia el listado y formularios de reposicion con la navegacion disponible para el usuario.
 def contexto_reposicion(usuario, titulo, **datos):
     contexto = contexto_operativo(usuario)
     contexto.update(
@@ -84,6 +89,7 @@ def contexto_reposicion(usuario, titulo, **datos):
     return contexto
 
 
+# Lista solicitudes paginadas y permite limitar la consulta por estado.
 @facultad_requerida("solicitar_reposicion", "resolver_reposicion")
 @require_GET
 def solicitudes_reposicion(request):
@@ -97,6 +103,7 @@ def solicitudes_reposicion(request):
     ))
 
 
+# Valida el pedido y presenta errores recuperables sin crear solicitudes incompletas.
 @facultad_requerida("solicitar_reposicion")
 @require_http_methods(["GET", "POST"])
 def nueva_reposicion(request):
@@ -115,6 +122,7 @@ def nueva_reposicion(request):
     return render(request, "compras/reposicion.html", contexto_reposicion(request.user, "Solicitar reposición", form=form))
 
 
+# Procesa la aprobacion o rechazo conservando la decision ya registrada ante reenvios.
 @facultad_requerida("resolver_reposicion")
 @require_http_methods(["GET", "POST"])
 def resolver_reposicion(request, pk):

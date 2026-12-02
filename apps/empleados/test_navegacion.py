@@ -6,7 +6,9 @@ from .contexto import contexto_operativo
 from .roles import GERENTE, ADMIN_BODEGA, BODEGUERO, FINANZAS, SUPERVISOR, AUDITOR, RRHH, ADMIN_TI
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class NavegacionAgrupadaTests(TestCase):
+    # Verifica el escenario: secciones y destinos por rol.
     def test_secciones_y_destinos_por_rol(self):
         casos = {
             GERENTE: ({"inicio", "bodega", "finanzas", "administracion", "reportes"}, 6, 4),
@@ -54,6 +56,7 @@ class NavegacionAgrupadaTests(TestCase):
                 self.assertNotIn("> Ajuste de stock</a>", sidebar)
                 self.assertNotIn("> Entradas</a>", sidebar)
 
+    # Verifica el escenario: regreso a finanzas solo dentro de sus secciones.
     def test_regreso_a_finanzas_solo_dentro_de_sus_secciones(self):
         usuario = User.objects.create_user(username="regreso_finanzas")
         usuario.groups.add(Group.objects.get_or_create(name=GERENTE)[0])
@@ -68,6 +71,7 @@ class NavegacionAgrupadaTests(TestCase):
         self.assertContains(entradas, f'href="{reverse("compras")}" aria-current="page">Entradas</a>')
         self.assertEqual(entradas.context["modulo_actual"]["grupo"], "bodega")
 
+    # Verifica el escenario: dashboard usa las rutas canonicas de catalogo y despachos.
     def test_dashboard_usa_las_rutas_canonicas_de_catalogo_y_despachos(self):
         usuario = User.objects.create_user(username="dashboard_canonico")
         usuario.groups.add(Group.objects.get_or_create(name=ADMIN_BODEGA)[0])

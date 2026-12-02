@@ -20,6 +20,7 @@ ARTICULOS = (
 )
 
 
+# Prepara el conjunto de QA en la base relacional destinada a pruebas de integracion.
 def cargar_postgres():
     with transaction.atomic():
         usuario, creado = get_user_model().objects.get_or_create(username="fyag_qa_datos")
@@ -77,9 +78,11 @@ def cargar_postgres():
     return fichas
 
 
+# Punto de entrada de manage.py para ejecutar preparar datos qa.
 class Command(BaseCommand):
     help = "Aplica las migraciones y carga el conjunto compartido en las bases de QA."
 
+    # Ejecuta preparar datos qa y comunica el resultado al operador.
     def handle(self, *args, **options):
         rama_esperada = getattr(settings, "QA_NEON_BRANCH_ID", None)
         if not rama_esperada or connection.vendor != "postgresql" or not settings.MONGO_DB_NAME.endswith("_qa"):

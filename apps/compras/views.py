@@ -31,6 +31,7 @@ TIPO = FacturaCompra.TipoDocumento
 ESTADO = FacturaCompra.EstadoIngreso
 
 
+# Presenta documentos de compra y accesos de registro o recepcion segun el rol.
 @login_required
 def vista_panel_compras(request):
     contexto = contexto_operativo(request.user)
@@ -47,6 +48,7 @@ def vista_panel_compras(request):
     return render(request, "bodega/bodega.html", contexto)
 
 
+# Reune los indicadores y accesos financieros que el usuario puede consultar.
 @login_required
 def vista_panel_finanzas(request):
     contexto = contexto_operativo(request.user)
@@ -81,6 +83,7 @@ def vista_panel_finanzas(request):
     return render(request, "bodega/bodega.html", contexto)
 
 
+# Define los campos y validaciones que se aceptan en EncabezadoFacturaForm.
 class EncabezadoFacturaForm(forms.Form):
     proveedor_id = forms.IntegerField(min_value=1, max_value=2**63 - 1)
     tipo_documento = forms.ChoiceField(choices=TIPO.choices, required=False, initial=TIPO.FACTURA)
@@ -100,10 +103,12 @@ class EncabezadoFacturaForm(forms.Form):
         # Los formularios antiguos solo registraban facturas y no enviaban este campo.
         return self.cleaned_data["tipo_documento"] or TIPO.FACTURA
 
+    # Normaliza el descuento de cabecera antes de distribuirlo entre las lineas.
     def clean_descuentos_generales(self):
         return self.cleaned_data["descuentos_generales"] or Decimal("0.00")
 
 
+# Define los campos y validaciones que se aceptan en DetalleFacturaForm.
 class DetalleFacturaForm(forms.Form):
     articulo_id = forms.IntegerField(min_value=1, max_value=2**63 - 1)
     cantidad = forms.IntegerField(min_value=1, max_value=MAX_STOCK)
@@ -114,10 +119,12 @@ class DetalleFacturaForm(forms.Form):
     precio_lista = forms.DecimalField(required=False, min_value=0, max_digits=12, decimal_places=2)
 
 
+# Define los campos y validaciones que se aceptan en ConfirmarIngresoForm.
 class ConfirmarIngresoForm(forms.Form):
     factura_id = forms.IntegerField(min_value=1, max_value=2**63 - 1)
 
 
+# Define los campos y validaciones que se aceptan en ConsultaPreciosForm.
 class ConsultaPreciosForm(forms.Form):
     articulo = forms.ModelChoiceField(
         queryset=Articulo.objects.only("sku", "descripcion").order_by("sku"),
@@ -125,10 +132,12 @@ class ConsultaPreciosForm(forms.Form):
     )
 
 
+# Interrumpe la confirmacion cuando el movimiento dejaria existencias fuera del rango permitido.
 class StockFueraDeRango(Exception):
     pass
 
 
+# Separa inconsistencias entre documentos de los errores de conexion o persistencia.
 class DocumentoInvalido(Exception):
     pass
 
@@ -142,12 +151,14 @@ def _sumar_lineas(lineas):
     return cantidades, netos
 
 
+# Prefiere el neto final prorrateado; usa el calculo historico cuando ese dato no existe.
 def _neto_detalle(detalle):
     if detalle.neto_linea_final is not None:
         return detalle.neto_linea_final
     return Decimal(detalle.cantidad) * detalle.costo_unitario_neto_final
 
 
+# Agrupa cantidades e importes de los detalles para comparar documentos relacionados.
 def _sumar_detalles(detalles):
     return _sumar_lineas(
         (detalle.articulo_id, detalle.cantidad, _neto_detalle(detalle))
@@ -201,12 +212,16 @@ def _validar_referencia(tipo, proveedor_id, origen, lineas, iva):
         raise DocumentoInvalido("El IVA de la nota supera el saldo de IVA disponible en la factura.")
 
 
+# Entrega codigo, mensaje y errores de campo en una respuesta uniforme para el cliente.
 def error_json(codigo, mensaje, estado=400, campos=None):
     return JsonResponse({"codigo": codigo, "mensaje": mensaje, "campos": campos or {}}, status=estado)
 
 
+# Adapta la comprobacion de facultades a las respuestas de la API de compras.
 def permiso_compra(*facultades):
+    # Envuelve la vista y comprueba los permisos antes de ejecutar su logica de negocio.
     def decorador(vista):
+        # Envuelve la vista y comprueba los permisos antes de ejecutar su logica de negocio.
         @wraps(vista)
         def protegida(request, *args, **kwargs):
             if not request.user.is_authenticated:
@@ -218,6 +233,7 @@ def permiso_compra(*facultades):
     return decorador
 
 
+# Interpreta el cuerpo de la solicitud y controla errores de formato antes de validar sus campos.
 def cuerpo_json(request):
     try:
         datos = json.loads(request.body, parse_float=Decimal)
@@ -226,6 +242,7 @@ def cuerpo_json(request):
     return datos if isinstance(datos, dict) else None
 
 
+# Entrega las entidades disponibles para seleccionar el proveedor del documento.
 @require_GET
 @permiso_compra("registrar_factura", "confirmar_ingreso")
 def listar_proveedores(request):
@@ -237,6 +254,7 @@ def listar_proveedores(request):
     return JsonResponse(list(datos), safe=False)
 
 
+# Consulta el historial de precios confirmado y limita la seleccion a las compras recientes.
 def ultimas_compras(articulo_id):
     detalles = DetalleFactura.objects.filter(articulo_id=articulo_id)
     # Si una factura repite el artículo, su última línea representa esa compra.
@@ -250,6 +268,7 @@ def ultimas_compras(articulo_id):
     ).order_by("-fecha_emision", "-factura_id", "-pk")[:3]
 
 
+# Devuelve el historial de precios del articulo solo si el rol permite ver costos.
 @require_GET
 @permiso_compra("ver_costos")
 def consultar_ultimos_precios(request, articulo_id):
@@ -261,6 +280,7 @@ def consultar_ultimos_precios(request, articulo_id):
     return JsonResponse(list(precios), safe=False)
 
 
+# Muestra la consulta de precios historicos y el articulo seleccionado.
 @require_GET
 @facultad_requerida("ver_costos")
 def vista_ultimos_precios(request):
@@ -283,6 +303,7 @@ def vista_ultimos_precios(request):
     return render(request, "compras/ultimos_precios.html", contexto)
 
 
+# Recibe la solicitud JSON y delega el guardado a la misma logica usada por el formulario web.
 @require_POST
 @permiso_compra("registrar_factura")
 def registrar_factura(request):
@@ -382,6 +403,7 @@ def _registrar_factura_datos(usuario, datos):
     }, status=201)
 
 
+# Recibe la confirmacion de recepcion por API sin duplicar la logica de stock.
 @require_POST
 @permiso_compra("confirmar_ingreso")
 def confirmar_ingreso(request):
@@ -391,6 +413,7 @@ def confirmar_ingreso(request):
     return _confirmar_ingreso_datos(request.user, datos)
 
 
+# Confirma documento y stock atomicamente; distingue ingresos nuevos, guias facturadas y notas de credito.
 def _confirmar_ingreso_datos(usuario, datos):
     formulario = ConfirmarIngresoForm(datos)
     if not formulario.is_valid():
@@ -554,6 +577,7 @@ def _confirmar_ingreso_datos(usuario, datos):
 
 
 
+# Define los campos y validaciones que se aceptan en RegistrarCompraForm.
 class RegistrarCompraForm(EncabezadoFacturaForm):
     proveedor_id = forms.ModelChoiceField(
         label="Proveedor", queryset=EntidadComercial.proveedores().order_by("razon_social"),
@@ -569,7 +593,9 @@ class RegistrarCompraForm(EncabezadoFacturaForm):
     fecha_emision = forms.DateField(label="Fecha de emisión", widget=forms.DateInput(attrs={"type": "date"}))
 
 
+# Anade metadatos de precio a las opciones del selector que consume el resumen de compra.
 class ArticuloPrecioSelect(forms.Select):
+    # Incluye datos de precio en la opcion del articulo para actualizar el resumen sin otra consulta.
     def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
         option = super().create_option(name, value, label, selected, index, subindex, attrs)
         articulo = getattr(value, "instance", None)
@@ -581,6 +607,7 @@ class ArticuloPrecioSelect(forms.Select):
         return option
 
 
+# Define los campos y validaciones que se aceptan en DetalleCompraForm.
 class DetalleCompraForm(DetalleFacturaForm):
     articulo_id = forms.ModelChoiceField(
         label="Artículo",
@@ -602,6 +629,7 @@ LineasCompra = forms.formset_factory(
 )
 
 
+# Convierte los formularios de detalle en la estructura comun que espera el registro de compras.
 def _lineas_web(request):
     if request.method != "POST":
         return LineasCompra(prefix="detalles")
@@ -616,6 +644,7 @@ def _lineas_web(request):
     return LineasCompra(datos, prefix="detalles")
 
 
+# Valida cabecera y lineas del formulario antes de invocar el registro transaccional comun.
 @facultad_requerida("registrar_factura")
 def vista_registrar_compra(request):
     formulario = RegistrarCompraForm(request.POST if request.method == "POST" else None)
@@ -658,6 +687,7 @@ def vista_registrar_compra(request):
     return render(request, "compras/registrar.html", contexto)
 
 
+# Confirma un documento desde la interfaz y devuelve el resultado al flujo de compras.
 @facultad_requerida("confirmar_ingreso")
 @require_POST
 def vista_confirmar_compra(request, factura_id):
@@ -669,6 +699,7 @@ def vista_confirmar_compra(request, factura_id):
     return redirect("compras")
 
 
+# Exporta precios excel conservando filtros y permisos de la consulta.
 @facultad_requerida("ver_costos")
 @require_GET
 def exportar_precios_excel(request, pk):

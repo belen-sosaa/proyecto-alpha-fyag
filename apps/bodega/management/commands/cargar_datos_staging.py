@@ -69,6 +69,7 @@ OBRAS = (
 )
 
 
+# Genera el digito del RUT de demostracion para que pase las mismas validaciones que una ficha real.
 def rut_con_digito_verificador(numero):
     digitos = str(numero)
     suma = sum(
@@ -79,6 +80,7 @@ def rut_con_digito_verificador(numero):
     return f"{digitos[:-6]}.{digitos[-6:-3]}.{digitos[-3:]}-{verificador}"
 
 
+# Calcula un codigo EAN de demostracion con digito de control valido para el lector.
 def codigo_ean13(numero):
     base = f"780{numero:09d}"
     suma = sum(
@@ -88,6 +90,7 @@ def codigo_ean13(numero):
     return f"{base}{(10 - suma % 10) % 10}"
 
 
+# Detecta identificadores que no deben reutilizarse como datos de demostracion.
 def rut_es_productivo(database):
     ambiente = str(
         os.environ.get("ENVIRONMENT", getattr(settings, "ENVIRONMENT", ""))
@@ -99,12 +102,15 @@ def rut_es_productivo(database):
     return any(indicador in nombre or indicador in host for indicador in ("prod", "production", "live"))
 
 
+# Agrupa la reconciliacion de datos de demostracion y sus contadores de resultados.
 class Carga:
+    # Inicializa Carga con los datos y opciones necesarios para esta instancia.
     def __init__(self):
         self.creados = 0
         self.actualizados = 0
         self.omitidos = 0
 
+    # Reutiliza registros identificados de demostracion para que repetir la carga no duplique datos.
     def reconciliar(self, modelo, lookup, defaults):
         objeto = modelo.objects.filter(**lookup).first()
         if objeto is None:
@@ -123,6 +129,7 @@ class Carga:
         self.omitidos += 1
         return objeto, False
 
+    # Conserva registros historicos existentes en lugar de sobrescribir movimientos de demostracion.
     def inmutable(self, modelo, lookup, defaults, compare_fields=None):
         objeto = modelo.objects.filter(**lookup).first()
         if objeto is not None:
@@ -140,6 +147,7 @@ class Carga:
         self.creados += 1
         return objeto
 
+    # Resume la cantidad de registros tratados por la carga de demostracion.
     def total(self):
         return (
             f"creados: {self.creados}, actualizados: {self.actualizados}, "
@@ -147,9 +155,11 @@ class Carga:
         )
 
 
+# Punto de entrada de manage.py para ejecutar cargar datos staging.
 class Command(BaseCommand):
     help = "Carga datos operativos realistas e idempotentes para staging."
 
+    # Define las opciones de consola admitidas por el comando y sus valores predeterminados.
     def add_arguments(self, parser):
         parser.add_argument(
             "--force",
@@ -157,6 +167,7 @@ class Command(BaseCommand):
             help="Permite continuar pese a la detección de una configuración de producción.",
         )
 
+    # Ejecuta cargar datos staging y comunica el resultado al operador.
     def handle(self, *args, **options):
         database = settings.DATABASES["default"]
         ambiente = str(
@@ -190,6 +201,7 @@ class Command(BaseCommand):
             "Carga staging completa; " + carga.total()
         ))
 
+    # Carga usuarios de demostracion respetando los registros identificados previamente.
     def _usuarios(self, carga):
         user_model = get_user_model()
         users = {}
@@ -259,6 +271,7 @@ class Command(BaseCommand):
         users["staging_gerente"] = gerente
         return users
 
+    # Carga categorias de demostracion respetando los registros identificados previamente.
     def _categorias(self, carga):
         categorias = {}
         for nombre in CATEGORIAS:
@@ -266,6 +279,7 @@ class Command(BaseCommand):
             categorias[nombre] = categoria
         return categorias
 
+    # Carga entidades de demostracion respetando los registros identificados previamente.
     def _entidades(self, carga):
         entidades = {}
         for numero, nombre, tipo, contacto in ENTIDADES:
@@ -282,6 +296,7 @@ class Command(BaseCommand):
             entidades[numero] = entidad
         return entidades
 
+    # Carga obras de demostracion respetando los registros identificados previamente.
     def _obras(self, carga, entidades):
         obras = {}
         for nombre, rut_cliente, presupuesto in OBRAS:
@@ -297,6 +312,7 @@ class Command(BaseCommand):
             obras[nombre] = obra
         return obras
 
+    # Carga articulos de demostracion respetando los registros identificados previamente.
     def _articulos(self, carga, categorias):
         articulos = {}
         for index, (sku, descripcion, categoria_index, stock, minimo, critico, precio) in enumerate(
@@ -319,6 +335,7 @@ class Command(BaseCommand):
             articulos[sku] = articulo
         return articulos
 
+    # Carga facturas de demostracion respetando los registros identificados previamente.
     def _facturas(self, carga, users, entidades, articulos):
         definitions = (
             {
@@ -414,6 +431,7 @@ class Command(BaseCommand):
             facturas[item["folio"]] = factura
         return facturas
 
+    # Carga movimientos ingreso de demostracion respetando los registros identificados previamente.
     def _movimientos_ingreso(self, carga, users, facturas, articulos):
         for folio in ("STG-FACT-001", "STG-FACT-002", "STG-NC-001"):
             factura = facturas[folio]
@@ -448,6 +466,7 @@ class Command(BaseCommand):
                     compare_fields=("usuario", "cantidad", "justificacion"),
                 )
 
+    # Carga egresos de demostracion respetando los registros identificados previamente.
     def _egresos(self, carga, users, entidades, obras, articulos):
         specs = (
             {
@@ -539,6 +558,7 @@ class Command(BaseCommand):
             )
         return result
 
+    # Carga recepciones de demostracion respetando los registros identificados previamente.
     def _recepciones(self, carga, users, despachos):
         despacho = despachos["STAGING:DESPACHO-FIRMADO"]
         firma = [[[28, 80], [45, 52], [70, 55]], [[95, 100], [180, 100]]]
@@ -572,6 +592,7 @@ class Command(BaseCommand):
             },
         )
 
+    # Carga conteo de demostracion respetando los registros identificados previamente.
     def _conteo(self, carga, users, articulos):
         observacion = "Conteo físico de demostración staging FYAG."
         conteo = ConteoInventario.objects.filter(observacion=observacion).first()

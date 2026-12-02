@@ -1,3 +1,4 @@
+// Captura los trazos del receptor y los serializa para validar la entrega en el servidor.
 (() => {
 const formRecepcion = document.getElementById("form-recepcion");
 const lienzoFirma = formRecepcion.querySelector("canvas");
@@ -15,6 +16,7 @@ let trazos = [];
 let punteroActivo = null;
 let cantidadPuntos = 0;
 
+// Ajusta el color de los trazos al tema para que la firma siga siendo legible.
 function actualizarColorFirma() {
     const tinta = rootElement.dataset.theme === "dark" ? "#f8fafc" : "#14213d";
     dibujo.strokeStyle = tinta;
@@ -79,6 +81,7 @@ lienzoFirma.addEventListener("pointermove", (evento) => {
     cantidadPuntos++;
 });
 
+// Cierra el trazo actual y actualiza si existe una firma utilizable para confirmar la recepcion.
 function terminarTrazo(evento) {
     if (evento.pointerId !== punteroActivo) return;
     punteroActivo = null;

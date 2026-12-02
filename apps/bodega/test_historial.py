@@ -5,7 +5,9 @@ from django.test import TestCase
 from .models import Articulo, BitacoraAuditoria, Categoria, MovimientoCardex
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class HistorialInalterableTests(TestCase):
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     @classmethod
     def setUpTestData(cls):
         cls.usuario = get_user_model().objects.create_user(username="bodeguero")
@@ -27,6 +29,7 @@ class HistorialInalterableTests(TestCase):
             id_registro=cls.movimiento.pk,
         )
 
+    # Verifica el escenario: instancias bloquean edicion y borrado.
     def test_instancias_bloquean_edicion_y_borrado(self):
         for registro in (self.movimiento, self.evento):
             with self.subTest(modelo=type(registro).__name__):
@@ -35,6 +38,7 @@ class HistorialInalterableTests(TestCase):
                 with self.assertRaisesRegex(ValueError, "eliminaciones"):
                     registro.delete()
 
+    # Verifica el escenario: base de datos bloquea edicion y borrado.
     def test_base_de_datos_bloquea_edicion_y_borrado(self):
         for registro, campo, valor in (
             (self.movimiento, "cantidad", 9),
@@ -56,6 +60,7 @@ class HistorialInalterableTests(TestCase):
                 registro.refresh_from_db()
                 self.assertEqual(getattr(registro, campo), valor_original)
 
+    # Verifica el escenario: movimiento exige cantidad positiva y tipo valido.
     def test_movimiento_exige_cantidad_positiva_y_tipo_valido(self):
         for cantidad, tipo in ((0, MovimientoCardex.Tipo.INGRESO), (1, "OTRO")):
             with self.subTest(cantidad=cantidad, tipo=tipo):

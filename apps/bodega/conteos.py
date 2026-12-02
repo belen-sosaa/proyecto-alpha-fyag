@@ -29,6 +29,7 @@ ERROR_GUARDAR_CONTEO = "No se pudo guardar el conteo. Vuelve a intentarlo."
 DISCREPANCIA = ~Q(stock_fisico=F("stock_sistema"))
 
 
+# Define los campos y validaciones que se aceptan en LineaConteoForm.
 class LineaConteoForm(forms.Form):
     articulo = forms.ModelChoiceField(
         queryset=Articulo.objects.only("sku", "descripcion").order_by("sku"),
@@ -43,12 +44,14 @@ LineasConteo = forms.formset_factory(
 )
 
 
+# Define los campos y validaciones que se aceptan en ObservacionConteoForm.
 class ObservacionConteoForm(forms.Form):
     observacion = forms.CharField(
         label="Observación", required=False, widget=forms.Textarea(attrs={"rows": 3}),
     )
 
 
+# Prepara la navegacion y los datos comunes de las pantallas de inventario fisico.
 def _contexto_conteos(usuario, titulo, **datos):
     contexto = contexto_operativo(usuario)
     menu = contexto["modulos_operativos"]
@@ -61,6 +64,7 @@ def _contexto_conteos(usuario, titulo, **datos):
     return contexto
 
 
+# Lista los conteos registrados para consultar su estado y sus diferencias.
 @facultad_requerida("ver_conteos")
 @require_GET
 def vista_conteos(request):
@@ -76,6 +80,7 @@ def vista_conteos(request):
     return render(request, "bodega/conteos.html", contexto)
 
 
+# Valida el formulario y registra una medicion fisica sin ajustar automaticamente el stock.
 @facultad_requerida("registrar_conteo")
 @require_http_methods(["GET", "POST"])
 def nuevo_conteo(request):
@@ -107,6 +112,7 @@ def nuevo_conteo(request):
     return render(request, "bodega/conteos.html", contexto)
 
 
+# Presenta las diferencias del conteo y permite exportar el mismo resultado filtrado.
 @facultad_requerida("ver_conteos")
 @require_GET
 def vista_discrepancias(request, conteo_id, formato=None):
@@ -137,6 +143,7 @@ def vista_discrepancias(request, conteo_id, formato=None):
     return render(request, "bodega/conteos.html", contexto)
 
 
+# Convierte una diferencia de inventario a valores serializables para la API.
 def _linea_json(detalle):
     return {
         "conteo_id": detalle.conteo_id,
@@ -147,6 +154,7 @@ def _linea_json(detalle):
     }
 
 
+# Valida la estructura recibida antes de ejecutar la transaccion del conteo.
 def _datos_conteo(request):
     try:
         datos = json.loads(request.body)
@@ -175,6 +183,7 @@ def _datos_conteo(request):
     return lineas, observacion.strip()
 
 
+# Recibe un conteo por API y devuelve errores de validacion sin guardar datos parciales.
 @facultad_requerida("registrar_conteo")
 @require_POST
 def registrar_conteo(request):
@@ -197,6 +206,7 @@ def registrar_conteo(request):
     }, status=201)
 
 
+# Expone las diferencias registradas para consulta de los roles autorizados.
 @facultad_requerida("ver_conteos")
 @require_GET
 def consultar_discrepancias(request, conteo_id):

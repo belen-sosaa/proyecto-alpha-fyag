@@ -24,7 +24,9 @@ from apps.empleados.roles import ADMIN_BODEGA, BODEGUERO, FINANZAS, SUPERVISOR, 
 from .models import Despacho, DetalleDespacho, RecepcionDespacho
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class DespachoTransaccionalTests(TestCase):
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     @classmethod
     def setUpTestData(cls):
         cls.usuario = get_user_model().objects.create_user(username="bodega")
@@ -40,15 +42,18 @@ class DespachoTransaccionalTests(TestCase):
             sku="REF-001", descripcion="Filtro", categoria=categoria, stock_fisico=10, precio_lista=125,
         )
 
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     def setUp(self):
         self.client.force_login(self.usuario)
 
+    # Envia los datos del despacho de prueba para verificar preparacion y confirmacion.
     def despachar(self, cantidad):
         return self.client.post(reverse("procesar_despacho"), {
             "articulos": [self.articulo.pk], "obra": self.obra.pk,
             "cantidades": [cantidad], "receptor_asignado": self.receptor.pk,
         })
 
+    # Verifica el escenario: preparar despacho no descontar stock hasta la firma.
     def test_preparar_despacho_no_descontar_stock_hasta_la_firma(self):
         respuesta = self.despachar(3)
 
@@ -74,6 +79,7 @@ class DespachoTransaccionalTests(TestCase):
         self.assertContains(pagina, "Obra de prueba")
         self.assertContains(pagina, "3 unidad")
 
+    # Verifica el escenario: preparar despacho multi item sin efectos contables.
     def test_preparar_despacho_multi_item_sin_efectos_contables(self):
         segundo = Articulo.objects.create(
             sku="REF-002", descripcion="Válvula", categoria=self.articulo.categoria,
@@ -97,6 +103,7 @@ class DespachoTransaccionalTests(TestCase):
         self.assertEqual(self.obra.costo_materiales, Decimal("0.00"))
         self.assertFalse(MovimientoCardex.objects.exists())
 
+    # Verifica el escenario: preparar rechaza receptor inactivo o sin rol.
     def test_preparar_rechaza_receptor_inactivo_o_sin_rol(self):
         sin_rol = get_user_model().objects.create_user(username="sin-rol")
         inactivo = get_user_model().objects.create_user(username="inactivo", is_active=False)
@@ -112,6 +119,7 @@ class DespachoTransaccionalTests(TestCase):
                 self.assertRedirects(respuesta, reverse("despachos"))
         self.assertFalse(Despacho.objects.exists())
 
+    # Verifica el escenario: anulacion solo aplica a pendientes y no modifica stock.
     def test_anulacion_solo_aplica_a_pendientes_y_no_modifica_stock(self):
         self.despachar(2)
         despacho = Despacho.objects.get()
@@ -130,6 +138,7 @@ class DespachoTransaccionalTests(TestCase):
         ).exists())
         self.assertTrue(self.obra.puede_finalizar())
 
+    # Verifica el escenario: formulario impide finalizar obra con despacho pendiente.
     def test_formulario_impide_finalizar_obra_con_despacho_pendiente(self):
         self.despachar(1)
         admin = get_user_model().objects.create_user(username="admin-obras")
@@ -157,6 +166,7 @@ class DespachoTransaccionalTests(TestCase):
         self.assertEqual(self.obra.estado, Obra.EstadoObra.ACTIVA)
         self.assertFalse(self.obra.puede_finalizar())
 
+    # Verifica el escenario: despacho no consume stock comprometido.
     def test_despacho_no_consume_stock_comprometido(self):
         Articulo.objects.filter(pk=self.articulo.pk).update(stock_comprometido=4)
         respuesta = self.despachar(7)
@@ -167,6 +177,7 @@ class DespachoTransaccionalTests(TestCase):
         self.assertFalse(Despacho.objects.exists())
         self.assertFalse(MovimientoCardex.objects.exists())
 
+    # Verifica el escenario: historial conserva presupuesto tecnico y precio al editar sus fichas.
     def test_historial_conserva_presupuesto_tecnico_y_precio_al_editar_sus_fichas(self):
         self.assertRedirects(self.despachar(3), reverse("despachos"))
         despacho = Despacho.objects.get()
@@ -217,6 +228,7 @@ class DespachoTransaccionalTests(TestCase):
         self.assertEqual(despacho.valor_aplicado, Decimal("375"))
         self.assertEqual(despacho_nuevo.precio_unitario_aplicado, Decimal("500"))
 
+    # Verifica el escenario: faltan datos de la obra o precio y no se registra el despacho.
     def test_faltan_datos_de_la_obra_o_precio_y_no_se_registra_el_despacho(self):
         Obra.objects.filter(pk=self.obra.pk).update(tecnico_responsable="")
         self.assertRedirects(self.despachar(3), reverse("despachos"))
@@ -227,6 +239,7 @@ class DespachoTransaccionalTests(TestCase):
         self.assertRedirects(self.despachar(3), reverse("despachos"))
         self.comprobar_reversion()
 
+    # Verifica el escenario: lista solo muestra despachos autorizados.
     def test_lista_solo_muestra_despachos_autorizados(self):
         campos = {"articulo": self.articulo, "obra": self.obra, "cantidad": 1}
         propio = Despacho.objects.create(usuario=self.usuario, **campos)
@@ -248,11 +261,13 @@ class DespachoTransaccionalTests(TestCase):
         pagina = self.client.get(reverse("despachos"))
         self.assertNotContains(pagina, "Despachos recientes")
 
+    # Verifica el escenario: bodega y url anterior llevan a despachos.
     def test_bodega_y_url_anterior_llevan_a_despachos(self):
         pagina = self.client.get(reverse("bodega_web"))
         self.assertContains(pagina, f'href="{reverse("despachos")}"')
         self.assertRedirects(self.client.get(reverse("bodega_mobile")), reverse("despachos"))
 
+    # Verifica el escenario: stock insuficiente no genera cambios.
     def test_stock_insuficiente_no_genera_cambios(self):
         with self.captureOnCommitCallbacks(execute=True) as callbacks:
             respuesta = self.despachar(11)
@@ -261,6 +276,7 @@ class DespachoTransaccionalTests(TestCase):
         self.assertEqual(callbacks, [])
         self.comprobar_reversion()
 
+    # Verifica el escenario: bloquea despachos a obras cerradas y conserva su historial.
     def test_bloquea_despachos_a_obras_cerradas_y_conserva_su_historial(self):
         for estado in (
             Obra.EstadoObra.SUSPENDIDA,
@@ -277,6 +293,7 @@ class DespachoTransaccionalTests(TestCase):
                 self.articulo.refresh_from_db()
                 self.assertEqual(self.articulo.stock_fisico, 10)
 
+    # Verifica el escenario: busqueda de obras solo ofrece estados operativos.
     def test_busqueda_de_obras_solo_ofrece_estados_operativos(self):
         activas = [
             Obra.objects.create(nombre=f"Edificio {estado}", estado=estado)
@@ -298,6 +315,7 @@ class DespachoTransaccionalTests(TestCase):
             {obra.pk for obra in activas},
         )
 
+    # Verifica el escenario: articulo inactivo no se puede despachar.
     def test_articulo_inactivo_no_se_puede_despachar(self):
         Articulo.objects.filter(pk=self.articulo.pk).update(activo=False)
 
@@ -306,6 +324,7 @@ class DespachoTransaccionalTests(TestCase):
         self.assertRedirects(respuesta, reverse("despachos"))
         self.comprobar_reversion()
 
+    # Verifica el escenario: si falla bitacora se revierte el despacho.
     def test_si_falla_bitacora_se_revierte_el_despacho(self):
         with (
             patch("apps.despachos.views.BitacoraAuditoria.objects.create", side_effect=IntegrityError),
@@ -318,6 +337,7 @@ class DespachoTransaccionalTests(TestCase):
         self.assertEqual(callbacks, [])
         self.comprobar_reversion()
 
+    # Verifica el escenario: si falla el respaldo el despacho permanece confirmado.
     def test_si_falla_el_respaldo_el_despacho_permanece_confirmado(self):
         self.despachar(3)
         despacho = Despacho.objects.get()
@@ -349,6 +369,7 @@ class DespachoTransaccionalTests(TestCase):
             escritura.assert_called_once()
         self.assertFalse(EnvioCardex.objects.exists())
 
+    # Verifica que el fallo no deje stock, movimientos ni registros parciales confirmados.
     def comprobar_reversion(self):
         self.articulo.refresh_from_db()
         self.assertEqual(self.articulo.stock_fisico, 10)
@@ -361,6 +382,7 @@ class DespachoConcurrenteTests(TransactionTestCase):
     # Django necesita truncado en cascada en la BD temporal por las tablas históricas sin modelo.
     available_apps = [app.name for app in apps.get_app_configs()]
 
+    # Verifica el escenario: dos despachos no consumen la ultima unidad.
     @skipUnlessDBFeature("has_select_for_update")
     def test_dos_despachos_no_consumen_la_ultima_unidad(self):
         grupo = Group.objects.create(name=BODEGUERO)
@@ -381,6 +403,7 @@ class DespachoConcurrenteTests(TransactionTestCase):
         ]
         inicio = Barrier(2, timeout=15)
 
+        # Envia los datos del despacho de prueba para verificar preparacion y confirmacion.
         def despachar(cliente, obra):
             try:
                 inicio.wait()
@@ -400,9 +423,11 @@ class DespachoConcurrenteTests(TransactionTestCase):
         self.assertFalse(EnvioCardex.objects.filter(movimiento__articulo=articulo).exists())
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class RecepcionDespachoTests(TestCase):
     firma = [[[28, 80], [45, 52], [70, 55]], [[95, 100], [180, 100]]]
 
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     @classmethod
     def setUpTestData(cls):
         usuario = get_user_model()
@@ -439,6 +464,7 @@ class RecepcionDespachoTests(TestCase):
         cls.pdf_url = reverse("descargar_comprobante_despacho", args=[cls.despacho.pk])
         cls.recepcion_url = reverse("registrar_recepcion", args=[cls.despacho.pk])
 
+    # Verifica el escenario: firma confirma y registra stock cardex y bitacora.
     def test_firma_confirma_y_registra_stock_cardex_y_bitacora(self):
         self.client.force_login(self.supervisor)
         self.assertContains(self.client.get(reverse("despachos")), "Revisar y firmar")
@@ -482,6 +508,7 @@ class RecepcionDespachoTests(TestCase):
                 self.client.force_login(usuario)
                 self.assertEqual(self.client.get(self.comprobante_url).status_code, 404)
 
+    # Verifica el escenario: validacion y permisos de firma.
     def test_validacion_y_permisos_de_firma(self):
         self.client.force_login(self.bodeguero)
         self.assertEqual(self.client.post(self.recepcion_url, {"firma": json.dumps(self.firma)}).status_code, 403)
@@ -495,6 +522,7 @@ class RecepcionDespachoTests(TestCase):
                 self.assertFalse(RecepcionDespacho.objects.exists())
         self.assertFalse(BitacoraAuditoria.objects.exists())
 
+    # Verifica el escenario: tecnico activo tambien puede firmar como receptor asignado.
     def test_tecnico_activo_tambien_puede_firmar_como_receptor_asignado(self):
         self.despacho.receptor_asignado = self.tecnico
         self.despacho.save(update_fields=["receptor_asignado"])
@@ -509,6 +537,7 @@ class RecepcionDespachoTests(TestCase):
         self.assertRedirects(respuesta, self.comprobante_url)
         self.assertEqual(RecepcionDespacho.objects.get().receptor, self.tecnico)
 
+    # Verifica el escenario: pdf descargable con firma y permisos del comprobante.
     def test_pdf_descargable_con_firma_y_permisos_del_comprobante(self):
         self.assertRedirects(self.client.get(self.pdf_url), f"{reverse('login')}?next={self.pdf_url}")
         self.client.force_login(self.supervisor)
@@ -542,6 +571,7 @@ class RecepcionDespachoTests(TestCase):
                 self.client.force_login(usuario)
                 self.assertEqual(self.client.get(self.pdf_url).status_code, 404)
 
+    # Verifica el escenario: segundo envio no reemplaza la firma.
     def test_segundo_envio_no_reemplaza_la_firma(self):
         self.client.force_login(self.supervisor)
         self.client.post(self.recepcion_url, {"firma": json.dumps(self.firma)})
@@ -555,6 +585,7 @@ class RecepcionDespachoTests(TestCase):
         self.assertEqual(recepcion.firma, self.firma)
         self.assertEqual(BitacoraAuditoria.objects.filter(entidad="RecepcionDespacho").count(), 1)
 
+    # Verifica el escenario: despacho competidor falla al confirmar y no permite doble confirmacion.
     def test_despacho_competidor_falla_al_confirmar_y_no_permite_doble_confirmacion(self):
         segundo = Despacho.objects.create(
             articulo=self.articulo,
@@ -594,6 +625,7 @@ class RecepcionDespachoTests(TestCase):
         self.assertEqual(self.articulo.stock_fisico, 8)
         self.assertEqual(MovimientoCardex.objects.filter(despacho=self.despacho).count(), 1)
 
+    # Verifica el escenario: pdf bloqueado en despacho anulado.
     def test_pdf_bloqueado_en_despacho_anulado(self):
         self.despacho.estado = Despacho.Estado.ANULADO
         self.despacho.save(update_fields=["estado"])
@@ -605,6 +637,7 @@ class RecepcionDespachoTests(TestCase):
             self.pdf_url,
         )
 
+    # Verifica el escenario: fallo de auditoria revierte la recepcion.
     def test_fallo_de_auditoria_revierte_la_recepcion(self):
         self.client.force_login(self.supervisor)
         with (
@@ -621,6 +654,7 @@ class RecepcionDespachoTests(TestCase):
         self.assertEqual(self.articulo.stock_fisico, 10)
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class ArticuloPorCodigoTests(TestCase):
     # Se prueba el contrato JSON y los permisos de la consulta que usa el lector.
     @classmethod
@@ -637,6 +671,7 @@ class ArticuloPorCodigoTests(TestCase):
             categoria=Categoria.objects.create(nombre="Herramientas"),
         )
 
+    # Verifica el escenario: busqueda exacta conserva los ceros del codigo.
     def test_busqueda_exacta_conserva_los_ceros_del_codigo(self):
         self.client.force_login(self.bodeguero)
         url = reverse("articulo_por_codigo")
@@ -654,6 +689,7 @@ class ArticuloPorCodigoTests(TestCase):
         self.assertEqual(self.client.get(url, {"codigo": "1" * 101}).status_code, 400)
         self.assertEqual(self.client.post(url).status_code, 405)
 
+    # Verifica el escenario: busqueda por codigo no devuelve articulos inactivos.
     def test_busqueda_por_codigo_no_devuelve_articulos_inactivos(self):
         self.client.force_login(self.bodeguero)
         Articulo.objects.filter(pk=self.articulo.pk).update(activo=False)
@@ -665,6 +701,7 @@ class ArticuloPorCodigoTests(TestCase):
 
         self.assertEqual(respuesta.status_code, 404)
 
+    # Verifica el escenario: consulta requiere sesion y perm solo de despacho o recepcion.
     def test_consulta_requiere_sesion_y_perm_solo_de_despacho_o_recepcion(self):
         url = reverse("articulo_por_codigo")
         self.assertRedirects(self.client.get(url), f"{reverse('login')}?next={url}")
@@ -674,6 +711,7 @@ class ArticuloPorCodigoTests(TestCase):
         self.assertEqual(consulta.json()["id"], self.articulo.pk)
         self.assertEqual(self.client.post(reverse("procesar_despacho")).status_code, 403)
 
+    # Verifica el escenario: lector se muestra en nuevo despacho segun el rol.
     def test_lector_se_muestra_en_nuevo_despacho_segun_el_rol(self):
         url = reverse("despachos")
         self.assertEqual(reverse("despachos_web"), url)
@@ -685,6 +723,7 @@ class ArticuloPorCodigoTests(TestCase):
         self.client.force_login(self.supervisor)
         self.assertNotContains(self.client.get(url), 'id="lector-codigo"')
 
+    # Verifica el escenario: escaneo busca el codigo equivalente solo si es inequivoco.
     def test_escaneo_busca_el_codigo_equivalente_solo_si_es_inequivoco(self):
         self.client.force_login(self.bodeguero)
         url = reverse("articulo_por_codigo")

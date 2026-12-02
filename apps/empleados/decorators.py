@@ -9,6 +9,7 @@ from .roles import ROLES, puede
 def rol_requerido(*roles):
     # Esta variante compara los grupos de la cuenta directamente.
     def decorator(view):
+        # Envuelve la vista y comprueba los permisos antes de ejecutar su logica de negocio.
         @login_required
         @wraps(view)
         def wrapper(request, *args, **kwargs):
@@ -44,5 +45,6 @@ def facultad_requerida(*facultades):
     return decorator
 
 
+# Expone los nombres de rol reconocidos por la aplicacion para reutilizarlos en validaciones.
 def roles_validos():
     return ROLES

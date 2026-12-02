@@ -6,13 +6,16 @@ from apps.bodega.models import Articulo
 from apps.catalogo.especificaciones import validar_caracteristicas
 
 
+# Adapta la presentacion del JSON tecnico dentro del formulario del articulo.
 class EspecificacionesJSONField(forms.JSONField):
+    # Presenta el JSON en el formulario de forma legible sin cambiar el valor almacenado.
     def prepare_value(self, value):
         if isinstance(value, dict):
             return json.dumps(value, ensure_ascii=False, indent=2)
         return super().prepare_value(value)
 
 
+# Define los campos y validaciones que se aceptan en ArticuloForm.
 class ArticuloForm(forms.ModelForm):
     stock_disponible = forms.IntegerField(label="Stock disponible", required=False, disabled=True)
     stock_comprometido = forms.IntegerField(
@@ -28,6 +31,7 @@ class ArticuloForm(forms.ModelForm):
             "stock_comprometido", "stock_disponible", "stock_minimo", "stock_critico",
         ]
 
+    # Inicializa ArticuloForm con los datos y opciones necesarios para esta instancia.
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         stock = self.instance.stock_fisico or 0
@@ -43,6 +47,7 @@ class ArticuloForm(forms.ModelForm):
                 pass
         self.initial["stock_disponible"] = max(0, stock - comprometido)
 
+    # Normaliza el codigo interno y comprueba su unicidad antes de guardar el articulo.
     def clean_sku(self):
         sku = self.cleaned_data["sku"].strip().upper()
         existentes = Articulo.objects.filter(sku__iexact=sku)
@@ -66,12 +71,14 @@ class ArticuloForm(forms.ModelForm):
             raise forms.ValidationError("Artículo ya registrado")
         return codigo
 
+    # Comprueba que las reservas del articulo no superen las existencias admitidas.
     def clean_stock_comprometido(self):
         campo = self.add_prefix("stock_comprometido")
         if self.is_bound and campo not in self.data and self.instance.pk:
             return self.instance.stock_comprometido
         return self.cleaned_data.get("stock_comprometido") or 0
 
+    # Valida la coherencia entre los campos antes de aceptar los datos de ArticuloForm.
     def clean(self):
         datos = super().clean()
         stock = datos.get("stock_fisico", self.instance.stock_fisico or 0)
@@ -93,6 +100,7 @@ class ArticuloCatalogoForm(ArticuloForm):
         help_text="Ingresa un objeto JSON con las características técnicas.",
     )
 
+    # Declara las opciones que Django usa para construir el modelo o formulario de ArticuloCatalogoForm.
     class Meta(ArticuloForm.Meta):
         fields = [
             "sku", "codigo_barras", "descripcion", "categoria", "unidad_medida",
@@ -100,6 +108,7 @@ class ArticuloCatalogoForm(ArticuloForm):
             "stock_disponible", "stock_minimo", "stock_critico",
         ]
 
+    # Valida la ficha tecnica JSON antes de enviarla al almacenamiento documental.
     def clean_especificaciones(self):
         datos = self.cleaned_data.get("especificaciones")
         if datos is not None:
@@ -109,6 +118,7 @@ class ArticuloCatalogoForm(ArticuloForm):
                 raise forms.ValidationError(str(error)) from error
         return datos
 
+    # Valida la coherencia entre los campos antes de aceptar los datos de ArticuloCatalogoForm.
     def clean(self):
         datos = super().clean()
         minimo = datos.get("stock_minimo")

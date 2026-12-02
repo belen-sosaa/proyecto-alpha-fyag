@@ -15,6 +15,7 @@ from apps.bodega.models import (
 )
 from apps.despachos.models import Despacho
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class CatalogoInsumosCRUDTests(TestCase):
     # Suite de pruebas unitarias e integrales para el Catálogo de Insumos:
     # 1. Seguridad RBAC (Principio de Mínimo Privilegio).
@@ -188,6 +189,7 @@ class CatalogoInsumosCRUDTests(TestCase):
         self.assertIsNotNone(auditoria)
         self.assertEqual(auditoria.usuario, self.admin_bodega)
 
+    # Verifica el escenario: crear insumo permite reintentar ficha si mongodb falla.
     def test_crear_insumo_permite_reintentar_ficha_si_mongodb_falla(self):
         self.client.force_login(self.admin_bodega)
         datos = {
@@ -255,6 +257,7 @@ class CatalogoInsumosCRUDTests(TestCase):
         self.assertContains(resp, "ELE-002")
         self.assertNotContains(resp, "REF-001")
 
+    # Verifica el escenario: articulos inactivos se ocultan por defecto y se pueden consultar.
     def test_articulos_inactivos_se_ocultan_por_defecto_y_se_pueden_consultar(self):
         self.client.force_login(self.admin_bodega)
         self.insumo_sin_movimientos.activo = False
@@ -267,6 +270,7 @@ class CatalogoInsumosCRUDTests(TestCase):
         self.assertContains(respuesta, "Incluir artículos inactivos")
         self.assertContains(respuesta, "Reactivar")
 
+    # Verifica el escenario: desactivar y reactivar articulo registra auditoria.
     def test_desactivar_y_reactivar_articulo_registra_auditoria(self):
         self.client.force_login(self.admin_bodega)
         url = reverse("catalogo_cambiar_estado", args=[self.insumo_sin_movimientos.pk])
@@ -288,6 +292,7 @@ class CatalogoInsumosCRUDTests(TestCase):
         self.assertTrue(self.insumo_sin_movimientos.activo)
         self.assertEqual(BitacoraAuditoria.objects.get(accion="ACTIVAR").valor_nuevo, {"activo": True})
 
+    # Verifica el escenario: autocompletar no devuelve articulos inactivos.
     def test_autocompletar_no_devuelve_articulos_inactivos(self):
         self.client.force_login(self.admin_bodega)
         self.insumo_sin_movimientos.activo = False
@@ -298,6 +303,7 @@ class CatalogoInsumosCRUDTests(TestCase):
         )
         self.assertEqual(respuesta.json()["results"], [])
 
+    # Verifica el escenario: autocompletar busca upc ean limita resultados y no expone costos.
     def test_autocompletar_busca_upc_ean_limita_resultados_y_no_expone_costos(self):
         self.client.force_login(self.admin_bodega)
         articulo_ean = Articulo.objects.create(
@@ -333,6 +339,7 @@ class CatalogoInsumosCRUDTests(TestCase):
         self.client.force_login(self.supervisor)
         self.assertEqual(self.client.get(endpoint, {"q": "Filtro"}).status_code, 403)
 
+    # Verifica el escenario: autocompletar requiere sesion.
     def test_autocompletar_requiere_sesion(self):
         self.assertEqual(
             self.client.get(reverse("catalogo_autocompletar"), {"q": "Filtro"}).status_code,
@@ -395,11 +402,13 @@ class CatalogoInsumosCRUDTests(TestCase):
         self.assertEqual(auditoria.valor_anterior["ubicacion_fisica"], "Pasillo A-1")
         self.assertEqual(auditoria.valor_nuevo["ubicacion_fisica"], "Pasillo Nuevo C-3")
 
+    # Verifica el escenario: editar lee stock despues de bloquear el insumo.
     def test_editar_lee_stock_despues_de_bloquear_el_insumo(self):
         self.client.force_login(self.admin_bodega)
         insumo = self.insumo_con_stock
         seleccionar_con_bloqueo = Articulo.objects.select_for_update
 
+        # Simula un cambio de stock concurrente antes de que la edicion obtenga su bloqueo.
         def completar_despacho_antes_del_bloqueo():
             Articulo.objects.filter(pk=insumo.pk).update(stock_fisico=12)
             return seleccionar_con_bloqueo()
@@ -465,6 +474,7 @@ class CatalogoInsumosCRUDTests(TestCase):
             Articulo.objects.filter(pk=self.insumo_con_stock.pk).exists()
         )
 
+    # Verifica el escenario: bloquea eliminacion si tiene movimiento cardex.
     def test_bloquea_eliminacion_si_tiene_movimiento_cardex(self):
         self.client.force_login(self.admin_bodega)
         MovimientoCardex.objects.create(
@@ -498,7 +508,9 @@ class CatalogoInsumosCRUDTests(TestCase):
         )
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class AltaArticuloTests(TestCase):
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     def setUp(self):
         self.usuario = User.objects.create_user(username="bodega_alta")
         self.usuario.groups.add(Group.objects.create(name="Administrador de Bodega"))
@@ -515,6 +527,7 @@ class AltaArticuloTests(TestCase):
             "stock_critico": 2,
         }
 
+    # Verifica el escenario: alta registra articulo y auditoria.
     def test_alta_registra_articulo_y_auditoria(self):
         respuesta = self.client.post(self.url, self.datos)
         self.assertRedirects(respuesta, reverse("bodega_web"))
@@ -524,6 +537,7 @@ class AltaArticuloTests(TestCase):
         self.assertEqual(auditoria.id_registro, articulo.pk)
         self.assertEqual(auditoria.valor_nuevo["stock_fisico"], 10)
 
+    # Verifica el escenario: edicion persiste numero bodega comprometido y disponible.
     def test_edicion_persiste_numero_bodega_comprometido_y_disponible(self):
         articulo = Articulo.objects.create(
             sku="UBI-01",
@@ -575,6 +589,7 @@ class AltaArticuloTests(TestCase):
                 self.assertEqual(consulta.status_code, 200)
                 self.assertEqual(consulta.json()["id"], articulo.pk)
 
+    # Verifica el escenario: rechaza sku y codigo de barras duplicados.
     def test_rechaza_sku_y_codigo_de_barras_duplicados(self):
         self.client.post(self.url, self.datos)
         for cambios in ({"codigo_barras": "100200"}, {"sku": "REV-02"}):
@@ -584,6 +599,7 @@ class AltaArticuloTests(TestCase):
         self.assertEqual(Articulo.objects.count(), 1)
         self.assertEqual(BitacoraAuditoria.objects.count(), 1)
 
+    # Verifica el escenario: rechaza duplicados con otras mayusculas y conserva el escaneo.
     def test_rechaza_duplicados_con_otras_mayusculas_y_conserva_el_escaneo(self):
         datos = {**self.datos, "codigo_barras": "ab-001"}
         self.assertRedirects(self.client.post(self.url, datos), reverse("bodega_web"))

@@ -12,9 +12,11 @@ from apps.compras.models import EntidadComercial
 from apps.empleados.decorators import facultad_requerida
 
 
+# Define los campos y validaciones que se aceptan en ObraForm.
 class ObraForm(forms.ModelForm):
     presupuesto_asignado = forms.DecimalField(min_value=0, max_digits=12, decimal_places=2)
 
+    # Declara las opciones que Django usa para construir el modelo o formulario de ObraForm.
     class Meta:
         model = Obra
         fields = [
@@ -24,6 +26,7 @@ class ObraForm(forms.ModelForm):
         ]
         widgets = {"fecha_creacion": forms.DateInput(attrs={"type": "date"})}
 
+    # Inicializa ObraForm con los datos y opciones necesarios para esta instancia.
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["cliente"].queryset = EntidadComercial.clientes().order_by("razon_social")
@@ -32,6 +35,7 @@ class ObraForm(forms.ModelForm):
         for campo in ("fecha_creacion", "tipo_servicio", "estado", "supervisor_responsable"):
             self.fields[campo].required = False
 
+    # Rechaza transiciones de estado que dejarian pendientes operativos sin resolver.
     def clean_estado(self):
         estado = self.cleaned_data["estado"] or Obra.EstadoObra.ACTIVA
         if (
@@ -48,10 +52,12 @@ class ObraForm(forms.ModelForm):
             )
         return estado
 
+    # Comprueba que la fecha de la obra sea admisible antes de guardar su ficha.
     def clean_fecha_creacion(self):
         return self.cleaned_data["fecha_creacion"] or timezone.localdate()
 
 
+# Valida y guarda las obras que podran seleccionarse como destino de materiales.
 @facultad_requerida("gestionar_obras")
 @require_http_methods(["GET", "POST"])
 def gestionar_obras(request, pk=None, *, nueva=False):

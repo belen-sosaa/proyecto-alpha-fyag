@@ -9,7 +9,9 @@ from pymongo.errors import PyMongoError, ServerSelectionTimeoutError
 from apps.bodega.models import Articulo, BitacoraAuditoria, Categoria
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class EspecificacionesMongoCatalogoTests(TestCase):
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     @classmethod
     def setUpTestData(cls):
         cls.admin_bodega = User.objects.create_user(
@@ -31,9 +33,11 @@ class EspecificacionesMongoCatalogoTests(TestCase):
             stock_critico=1,
         )
 
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     def setUp(self):
         self.client.force_login(self.admin_bodega)
 
+    # Verifica el escenario: articulo detalle muestra especificaciones desde mongodb.
     def test_articulo_detalle_muestra_especificaciones_desde_mongodb(self):
         documento = {
             "_id": self.articulo.pk,
@@ -56,6 +60,7 @@ class EspecificacionesMongoCatalogoTests(TestCase):
         self.assertContains(respuesta, "trifasico")
         self.assertContains(respuesta, "Sí")
 
+    # Verifica el escenario: articulo detalle sin especificaciones no muestra seccion ni error.
     def test_articulo_detalle_sin_especificaciones_no_muestra_seccion_ni_error(self):
         with patch("apps.catalogo.views.obtener_especificaciones", return_value=None):
             respuesta = self.client.get(reverse("articulo_detalle", args=[self.articulo.pk]))
@@ -64,6 +69,7 @@ class EspecificacionesMongoCatalogoTests(TestCase):
         self.assertNotContains(respuesta, "Especificaciones técnicas")
         self.assertNotContains(respuesta, "No se pudieron cargar las especificaciones")
 
+    # Verifica el escenario: catalogo editar precarga especificaciones y guarda cambios.
     def test_catalogo_editar_precarga_especificaciones_y_guarda_cambios(self):
         caracteristicas = {"marca": "Danfoss", "refrigerante": "R410A", "voltaje": 220}
         documento = {"_id": self.articulo.pk, "caracteristicas": caracteristicas}
@@ -107,6 +113,7 @@ class EspecificacionesMongoCatalogoTests(TestCase):
             ).exists()
         )
 
+    # Verifica el escenario: especificaciones pueden crearse y actualizarse con id relacional.
     def test_especificaciones_pueden_crearse_y_actualizarse_con_id_relacional(self):
         coleccion = Mock()
         with patch("apps.catalogo.especificaciones.obtener_base") as mock_base:
@@ -126,6 +133,7 @@ class EspecificacionesMongoCatalogoTests(TestCase):
             self.assertEqual(cambios["$set"]["id_articulo"], self.articulo.pk)
             self.assertEqual(cambios["$set"]["caracteristicas"], caracteristicas)
 
+    # Verifica el escenario: tolerancia a fallos mongodb en detalle y edicion.
     def test_tolerancia_a_fallos_mongodb_en_detalle_y_edicion(self):
         url_detalle = reverse("articulo_detalle", args=[self.articulo.pk])
         url_editar = reverse("catalogo_editar", args=[self.articulo.pk])

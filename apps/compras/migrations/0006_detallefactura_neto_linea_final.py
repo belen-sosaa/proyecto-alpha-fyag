@@ -6,6 +6,7 @@ from django.db import migrations, models
 from django.db.models import Prefetch
 
 
+# Completa importes de lineas historicas para que el nuevo campo pueda usarse en reportes y confirmaciones.
 def backfill_neto_linea(apps, schema_editor):
     FacturaCompra = apps.get_model("compras", "FacturaCompra")
     DetalleFactura = apps.get_model("compras", "DetalleFactura")
@@ -59,6 +60,7 @@ def backfill_neto_linea(apps, schema_editor):
         )
 
 
+# Ordena los cambios de esquema y datos; las dependencias indican que migraciones deben existir antes.
 class Migration(migrations.Migration):
 
     dependencies = [

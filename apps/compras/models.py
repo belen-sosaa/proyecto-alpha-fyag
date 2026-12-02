@@ -9,7 +9,9 @@ from django.utils import timezone
 from .cifrado import TextoBancario, CadenaBancaria, CorreoBancario
 
 
+# Ficha de cliente o proveedor; los campos bancarios se cifran al persistirlos mediante el ORM.
 class EntidadComercial(models.Model):
+    # Enumera valores persistidos y etiquetas visibles; otras reglas comparan estos codigos.
     class Tipo(models.TextChoices):
         CLIENTE = "CLIENTE", "Cliente"
         PROVEEDOR = "PROVEEDOR", "Proveedor"
@@ -27,27 +29,33 @@ class EntidadComercial(models.Model):
     ciudad = models.CharField(max_length=100, blank=True, db_default="")
     representante_legal = models.CharField(max_length=200, blank=True, db_default="")
     rut_representante = models.CharField("RUT del representante", max_length=12, blank=True, db_default="")
+    # Estos campos mantienen valores legibles en Python, pero escriben tokens cifrados en SQL.
     banco = CadenaBancaria(max_length=100, blank=True, db_default="")
     tipo_cuenta = CadenaBancaria("tipo de cuenta", max_length=50, blank=True, db_default="")
     numero_cuenta = CadenaBancaria("número de cuenta", max_length=50, blank=True, db_default="")
     correo_pagos = CorreoBancario("correo para pagos", blank=True, db_default="")
 
+    # Incluye entidades proveedoras y mixtas para seleccionar contrapartes de una compra.
     @classmethod
     def proveedores(cls):
         return cls.objects.filter(Q(tipo_entidad__iexact="PROVEEDOR") | Q(tipo_entidad__iexact="AMBOS"))
 
+    # Incluye clientes y entidades mixtas para seleccionar mandantes de obras.
     @classmethod
     def clientes(cls):
         return cls.objects.filter(Q(tipo_entidad__iexact="CLIENTE") | Q(tipo_entidad__iexact="AMBOS"))
 
+    # Declara las opciones que Django usa para construir el modelo o formulario de EntidadComercial.
     class Meta:
         db_table = "bodega_entidadcomercial"
         verbose_name_plural = "Entidades comerciales"
 
+    # Devuelve la etiqueta legible del registro para listados y selectores de Django.
     def __str__(self):
         return self.razon_social
 
 
+# Permite varios contactos de negocio para una misma entidad comercial.
 class ContactoEntidad(models.Model):
     entidad = models.ForeignKey(EntidadComercial, on_delete=models.CASCADE, related_name="contactos")
     nombre = models.CharField(max_length=150)
@@ -57,7 +65,9 @@ class ContactoEntidad(models.Model):
     telefono = models.CharField("teléfono", max_length=30, blank=True)
 
 
+# Conserva la peticion de materiales y la decision de Finanzas con sus responsables.
 class SolicitudReposicion(models.Model):
+    # Enumera valores persistidos y etiquetas visibles; otras reglas comparan estos codigos.
     class Estado(models.TextChoices):
         PENDIENTE = "PENDIENTE", "Pendiente de aprobación"
         APROBADA = "APROBADA", "Aprobada"
@@ -73,6 +83,7 @@ class SolicitudReposicion(models.Model):
     fecha_decision = models.DateTimeField(null=True, blank=True)
     motivo_decision = models.TextField(blank=True)
 
+    # Declara las opciones que Django usa para construir el modelo o formulario de SolicitudReposicion.
     class Meta:
         ordering = ("-fecha", "-pk")
         constraints = [
@@ -82,13 +93,16 @@ class SolicitudReposicion(models.Model):
         ]
 
 
+# Cabecera del documento de abastecimiento y estado de su aplicacion al inventario.
 class FacturaCompra(models.Model):
+    # Enumera valores persistidos y etiquetas visibles; otras reglas comparan estos codigos.
     class TipoDocumento(models.TextChoices):
         FACTURA = "FACTURA", "Factura"
         BOLETA = "BOLETA", "Boleta"
         GUIA = "GUIA_DESPACHO", "Guía de despacho"
         NOTA_CREDITO = "NOTA_CREDITO", "Nota de crédito"
 
+    # Enumera valores persistidos y etiquetas visibles; otras reglas comparan estos codigos.
     class EstadoIngreso(models.TextChoices):
         PENDIENTE = "PENDIENTE", "Pendiente"
         CONFIRMADO = "CONFIRMADO", "Confirmado"
@@ -112,6 +126,7 @@ class FacturaCompra(models.Model):
         max_length=10, choices=EstadoIngreso.choices, default=EstadoIngreso.PENDIENTE,
     )
 
+    # Distribuye un importe entre las lineas y reparte el residuo de redondeo para conservar el total.
     @staticmethod
     def _prorratear_importe(monto, bases):
         bases_centavos = [int((Decimal(base) * 100).quantize(Decimal("1"))) for base in bases]
@@ -132,6 +147,7 @@ class FacturaCompra(models.Model):
             asignaciones[indice] += 1
         return [Decimal(centavos) / 100 for centavos in asignaciones]
 
+    # Calcula netos, descuentos e impuestos por linea antes de persistir el documento.
     @classmethod
     def calcular_totales_detalles(cls, detalles, tipo_documento, descuentos_generales=0):
         detalles_preparados = []
@@ -172,6 +188,7 @@ class FacturaCompra(models.Model):
         ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         return detalles_preparados, neto, iva, neto + iva
 
+    # Recalcula los importes del documento a partir de sus detalles registrados.
     def calcular_totales(self):
         detalles = list(self.detalles.all())
         if detalles and all(detalle.neto_linea_final is not None for detalle in detalles):
@@ -194,6 +211,7 @@ class FacturaCompra(models.Model):
         ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         return neto, iva, neto + iva
 
+    # Declara las opciones que Django usa para construir el modelo o formulario de FacturaCompra.
     class Meta:
         db_table = "bodega_facturacompra"
         unique_together = [("folio", "proveedor", "tipo_documento")]
@@ -206,10 +224,12 @@ class FacturaCompra(models.Model):
             ),
         ]
 
+    # Devuelve la etiqueta legible del registro para listados y selectores de Django.
     def __str__(self):
         return f"{self.get_tipo_documento_display()} {self.folio} · {self.proveedor}"
 
 
+# Guarda unidades, descuentos e importes de cada articulo del documento.
 class DetalleFactura(models.Model):
     factura = models.ForeignKey(FacturaCompra, on_delete=models.PROTECT, related_name="detalles")
     articulo = models.ForeignKey("bodega.Articulo", on_delete=models.PROTECT)
@@ -229,5 +249,6 @@ class DetalleFactura(models.Model):
     # Es el precio de venta propuesto en esta línea. El costo de compra se guarda por separado.
     precio_lista = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
 
+    # Declara las opciones que Django usa para construir el modelo o formulario de DetalleFactura.
     class Meta:
         db_table = "bodega_detallefactura"

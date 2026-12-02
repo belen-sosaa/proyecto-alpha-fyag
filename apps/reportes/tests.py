@@ -23,7 +23,9 @@ from apps.empleados.roles import (
 )
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class ReportesTests(TestCase):
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     @classmethod
     def setUpTestData(cls):
         cls.usuarios = {}
@@ -95,9 +97,11 @@ class ReportesTests(TestCase):
             documento_referencia="DESP-1",
         )
 
+    # Autentica el rol del escenario para comprobar visibilidad y permisos de los reportes.
     def login_as(self, rol):
         self.client.force_login(self.usuarios[rol])
 
+    # Verifica el escenario: ingresos filtra por fecha tipo estado proveedor y articulo.
     def test_ingresos_filtra_por_fecha_tipo_estado_proveedor_y_articulo(self):
         self.login_as(GERENTE)
         response = self.client.get(reverse("reportes:ingresos"), {
@@ -115,6 +119,7 @@ class ReportesTests(TestCase):
         self.assertEqual(result["totals"]["cantidad"], 5)
         self.assertContains(response, "FAC-2026-001")
 
+    # Verifica el escenario: boleta con descuento mantiene neto iva y total en html excel pdf.
     def test_boleta_con_descuento_mantiene_neto_iva_y_total_en_html_excel_pdf(self):
         boleta = FacturaCompra.objects.create(
             proveedor=self.proveedor,
@@ -159,6 +164,7 @@ class ReportesTests(TestCase):
         self.assertIn("5.51", texto)
         self.assertIn("34.51", texto)
 
+    # Verifica el escenario: egresos filtra por tipo obra y articulo.
     def test_egresos_filtra_por_tipo_obra_y_articulo(self):
         self.login_as(AUDITOR)
         response = self.client.get(reverse("reportes:egresos"), {
@@ -172,6 +178,7 @@ class ReportesTests(TestCase):
         self.assertEqual(result["rows"][0]["tipo"], "DESPACHO")
         self.assertEqual(result["totals"]["general"], 2)
 
+    # Verifica el escenario: egresos excluye movimientos de ingreso.
     def test_egresos_excluye_movimientos_de_ingreso(self):
         MovimientoCardex.objects.create(
             tipo=MovimientoCardex.Tipo.INGRESO,
@@ -190,6 +197,7 @@ class ReportesTests(TestCase):
         self.assertEqual(result["totals"]["general"], 2)
         self.assertNotIn("ING-EXCLUIR", [row["referencia"] for row in result["rows"]])
 
+    # Verifica el escenario: egresos excel exporta fechas aware sin zona horaria.
     def test_egresos_excel_exporta_fechas_aware_sin_zona_horaria(self):
         self.login_as(AUDITOR)
         movimiento = MovimientoCardex.objects.get(pk=self.despacho.pk)
@@ -202,6 +210,7 @@ class ReportesTests(TestCase):
         value = workbook.active["A7"].value
         self.assertIsNone(value.tzinfo)
 
+    # Verifica el escenario: egresos pdf no expone offset ni microsegundos.
     def test_egresos_pdf_no_expone_offset_ni_microsegundos(self):
         self.login_as(AUDITOR)
 
@@ -213,6 +222,7 @@ class ReportesTests(TestCase):
         self.assertNotIn("+00:00", text)
         self.assertNotRegex(text, r"\.\d{6}")
 
+    # Verifica el escenario: inventario filtra por categoria estado y busqueda.
     def test_inventario_filtra_por_categoria_estado_y_busqueda(self):
         self.login_as(AUDITOR)
         response = self.client.get(reverse("reportes:inventario"), {
@@ -226,6 +236,7 @@ class ReportesTests(TestCase):
         self.assertEqual(result["totals"]["unidades"], 12)
         self.assertEqual(result["totals"]["valorizacion"], Decimal("240.00"))
 
+    # Verifica el escenario: inventario valoriza con pmp y usa costos de respaldo.
     def test_inventario_valoriza_con_pmp_y_usa_costos_de_respaldo(self):
         Articulo.objects.filter(pk=self.articulo.pk).update(
             costo_promedio=Decimal("15.00"),
@@ -244,6 +255,7 @@ class ReportesTests(TestCase):
         self.assertEqual(fila["precio"], Decimal("18.00"))
         self.assertEqual(fila["valorizacion"], Decimal("216.00"))
 
+    # Verifica el escenario: roles autorizados y bloqueo 403.
     def test_roles_autorizados_y_bloqueo_403(self):
         for rol in (GERENTE, AUDITOR, FINANZAS, ADMIN_BODEGA):
             self.login_as(rol)
@@ -256,6 +268,7 @@ class ReportesTests(TestCase):
             self.assertEqual(self.client.get(reverse("reportes:egresos")).status_code, 200)
             self.assertEqual(self.client.get(reverse("reportes:inventario")).status_code, 200)
 
+    # Verifica el escenario: menu agrupa los reportes segun los permisos del rol.
     def test_menu_agrupa_los_reportes_segun_los_permisos_del_rol(self):
         reportes_por_rol = {
             GERENTE: ("ingresos", "egresos", "inventario", "cardex"),
@@ -287,6 +300,7 @@ class ReportesTests(TestCase):
         self.assertNotContains(self.client.get(reverse("inicio")), f'href="{modulo}"')
         self.assertEqual(self.client.get(modulo).status_code, 403)
 
+    # Verifica el escenario: cardex filtra y exporta el mismo movimiento.
     def test_cardex_filtra_y_exporta_el_mismo_movimiento(self):
         MovimientoCardex.objects.create(
             tipo=MovimientoCardex.Tipo.USO_INTERNO, cantidad=1, articulo=self.articulo,
@@ -318,6 +332,7 @@ class ReportesTests(TestCase):
         for ruta in ("cardex", "cardex_excel", "cardex_pdf"):
             self.assertEqual(self.client.get(reverse(f"reportes:{ruta}")).status_code, 403)
 
+    # Verifica el escenario: cardex bodega filtra muestra y exporta todos los tipos.
     def test_cardex_bodega_filtra_muestra_y_exporta_todos_los_tipos(self):
         referencias = {}
         for tipo, _ in MovimientoCardex.Tipo.choices:
@@ -370,6 +385,7 @@ class ReportesTests(TestCase):
         for tipo, _ in MovimientoCardex.Tipo.choices:
             self.assertIn(referencias[tipo], texto_pdf)
 
+    # Verifica el escenario: rutas documentadas de busqueda de despacho responden.
     def test_rutas_documentadas_de_busqueda_de_despacho_responden(self):
         self.login_as(BODEGUERO)
         self.assertEqual(
@@ -381,6 +397,7 @@ class ReportesTests(TestCase):
             404,
         )
 
+    # Verifica el escenario: bodeguero no ve costos en html excel pdf.
     def test_bodeguero_no_ve_costos_en_html_excel_pdf(self):
         self.login_as(BODEGUERO)
         page = self.client.get(reverse("reportes:inventario"))
@@ -400,6 +417,7 @@ class ReportesTests(TestCase):
         self.assertNotIn("Precio Lista", text)
         self.assertNotIn("Valorización", text)
 
+    # Verifica el escenario: exportaciones excel y pdf contienen mismos registros.
     def test_exportaciones_excel_y_pdf_contienen_mismos_registros(self):
         self.login_as(GERENTE)
         filtros = "fecha_desde=2026-11-01&fecha_hasta=2026-11-30&tipo_documento=FACTURA"

@@ -9,7 +9,9 @@ from .models import Empleado, PerfilUsuario
 
 admin.site.register(Empleado)
 admin.site.register(PerfilUsuario)
+# Configura la administracion del modelo y las restricciones de sus operaciones.
 class UsuarioAdmin(UserAdmin):
+    # Compara los grupos antes y despues del guardado administrativo para auditar cambios de rol.
     def save_related(self, request, form, formsets, change):
         usuario = form.instance
         anteriores = list(usuario.groups.order_by("name").values_list("name", flat=True))

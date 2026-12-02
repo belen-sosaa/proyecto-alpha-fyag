@@ -27,6 +27,7 @@ from .models import DetalleDespacho, Despacho, RecepcionDespacho
 logger = logging.getLogger(__name__)
 
 
+# Prepara el listado y formulario de despachos con los receptores y articulos habilitados.
 @login_required
 def vista_despacho(request):
     contexto = contexto_operativo(request.user)
@@ -51,6 +52,7 @@ def vista_despacho(request):
     return render(request, "despachos/despacho.html", contexto)
 
 
+# Selecciona cuentas receptoras con rol permitido y ficha laboral habilitada.
 def _receptores_activos():
     candidatos = get_user_model().objects.filter(
         is_active=True,
@@ -64,6 +66,7 @@ def _receptores_activos():
     )
 
 
+# Revalida que el receptor siga habilitado al confirmar, aunque su estado haya cambiado.
 def _receptor_es_valido(usuario):
     if not usuario or not usuario.is_active:
         return False
@@ -75,6 +78,7 @@ def _receptor_es_valido(usuario):
     return True
 
 
+# Limita la consulta de despachos al alcance del rol y del receptor asignado.
 def _despachos_visibles(usuario, contexto):
     despachos = Despacho.objects.filter(tipo_movimiento__iexact="DESPACHO")
     if contexto["perm"]["consultar_despachos"] or contexto["rol_actual"] == ADMIN_BODEGA:
@@ -96,6 +100,7 @@ def _despachos_visibles(usuario, contexto):
     )
 
 
+# Presenta el detalle y habilita firma, anulacion o impresion segun estado y usuario.
 @login_required
 def comprobante_despacho(request, despacho_id):
     contexto = contexto_operativo(request.user)
@@ -130,6 +135,7 @@ def comprobante_despacho(request, despacho_id):
     return render(request, "despachos/despacho.html", contexto)
 
 
+# Aplica la misma autorizacion al comprobante web y a su descarga para evitar accesos directos indebidos.
 def _obtener_comprobante(usuario, contexto, despacho_id, *, firmado=False):
     if "despacho" not in contexto["modulos_operativos"]:
         raise PermissionDenied
@@ -144,6 +150,7 @@ def _obtener_comprobante(usuario, contexto, despacho_id, *, firmado=False):
     return despacho
 
 
+# Genera un PDF descargable solo para despachos confirmados con recepcion firmada.
 @login_required
 @require_GET
 @never_cache
@@ -157,6 +164,7 @@ def descargar_comprobante_despacho(request, despacho_id):
     )
 
 
+# Valida receptor y firma, bloquea existencias y confirma stock, costos y auditoria en una sola transaccion.
 @facultad_requerida("firmar_recepcion")
 @require_POST
 def registrar_recepcion(request, despacho_id):
@@ -233,6 +241,7 @@ def registrar_recepcion(request, despacho_id):
             despacho.estado = Despacho.Estado.CONFIRMADO
             despacho.save(update_fields=["estado"])
 
+            # Los respaldos se encolan con el movimiento SQL; MongoDB se procesa fuera de esta entrega.
             documentos = []
             costo_total = Decimal("0.00")
             for detalle in detalles:
@@ -277,6 +286,7 @@ def registrar_recepcion(request, despacho_id):
                     },
                     detalle=f"Salida del despacho {despacho.pk} confirmada.",
                 )
+            # Imputa el total solo despues de validar y registrar todas las lineas de la entrega.
             obra.sumar_costo_materiales(costo_total)
             obra.save(update_fields=["costo_materiales"])
             if documentos:
@@ -310,6 +320,7 @@ def registrar_recepcion(request, despacho_id):
     return redirect("comprobante_despacho", despacho_id=despacho_id)
 
 
+# Anula un despacho pendiente con motivo; no revierte ni modifica entregas ya confirmadas.
 @facultad_requerida("despachar")
 @require_POST
 def anular_despacho(request, despacho_id):
@@ -379,6 +390,7 @@ def articulo_por_codigo(request):
     return JsonResponse(coincidencias[0])
 
 
+# Prepara las lineas y asigna receptor; el descuento de stock queda pendiente de la firma.
 @facultad_requerida("despachar")
 def procesar_despacho(request):
     if request.method != "POST":
@@ -483,6 +495,7 @@ def procesar_despacho(request):
     return redirect("despachos")
 
 
+# Busca obras operativas desde tres caracteres para evitar sugerencias masivas o destinos cerrados.
 @facultad_requerida("despachar")
 def obras_buscar(request):
     q = request.GET.get("q", "").strip()

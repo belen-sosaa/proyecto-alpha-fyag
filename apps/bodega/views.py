@@ -33,10 +33,12 @@ from .respaldo import documento_cardex, encolar_respaldo_cardex
 MAX_STOCK = 2**31 - 1
 
 
+# Distingue un rechazo de inventario de un fallo tecnico de la base de datos.
 class StockInsuficiente(Exception):
     pass
 
 
+# Bloquea existencias y guarda descuento, movimiento, bitacora y envio como una unidad atomica.
 def _guardar_egreso(usuario, tipo, datos):
     cantidad = datos["cantidad"]
     proveedor = datos.get("proveedor_id")
@@ -72,6 +74,7 @@ def _guardar_egreso(usuario, tipo, datos):
     return movimiento
 
 
+# Guarda el saldo observado y las cantidades contadas para conservar una comparacion historica.
 def _guardar_conteo(usuario, lineas, observacion):
     cantidades = dict(lineas)
     if len(cantidades) != len(lineas):
@@ -103,6 +106,7 @@ def _guardar_conteo(usuario, lineas, observacion):
     return conteo, detalles
 
 
+# Descuenta unidades disponibles y conserva destino y motivo en el historial auditable.
 def _guardar_uso_interno(usuario, datos):
     cantidad = datos["cantidad"]
     destino = datos["destino"]
@@ -150,6 +154,7 @@ def _guardar_uso_interno(usuario, datos):
     return movimiento
 
 
+# Aplica una variacion justificada sin consumir stock comprometido ni destruir el historial.
 def _guardar_ajuste(usuario, datos):
     cantidad = datos["cantidad"]
     sentido = datos["sentido"]
@@ -215,6 +220,7 @@ def _guardar_ajuste(usuario, datos):
 
 
 
+# Reune indicadores y ultimos movimientos para el panel operativo de bodega.
 @login_required
 def vista_bodega(request):
     contexto = contexto_operativo(request.user)
@@ -274,18 +280,21 @@ def vista_bodega(request):
     return render(request, "bodega/bodega.html", contexto)
 
 
+# Define los campos y validaciones que se aceptan en FiltroAuditoria.
 class FiltroAuditoria(RangoFechasForm):
     fecha_desde = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
     fecha_hasta = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
     usuario = forms.CharField(required=False, max_length=150, label="Usuario")
     evento = forms.ChoiceField(required=False, label="Evento")
 
+    # Inicializa FiltroAuditoria con los datos y opciones necesarios para esta instancia.
     def __init__(self, datos):
         super().__init__(datos)
         acciones = BitacoraAuditoria.objects.order_by("accion").values_list("accion", flat=True).distinct()
         self.fields["evento"].choices = [("", "Todos"), *((accion, accion) for accion in acciones)]
 
 
+# Filtra los eventos de bitacora y permite consultar o exportar sus datos sin modificarlos.
 @login_required
 @require_GET
 @never_cache

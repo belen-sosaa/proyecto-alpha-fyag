@@ -4,13 +4,13 @@ const vm = require("node:vm");
 const fs = require("node:fs");
 const codigo = fs.readFileSync("static/js/inactividad.js", "utf8");
 
-async function entorno() {
+async function entorno(restanteInicial) {
   let ahora = 0, siguiente = 0;
   const timers = new Map(), eventos = {}, peticiones = [];
   const estado = {status: 200, restante: 900, destino: null};
   const documento = {
     hidden: false, documentElement: {style: {}},
-    getElementById: () => ({dataset: {url: "/sesion/actividad/", login: "/?sesion=expirada"}, querySelector: () => ({value: "csrf"})}),
+    getElementById: () => ({dataset: {restante: restanteInicial, url: "/sesion/actividad/", login: "/?sesion=expirada"}, querySelector: () => ({value: "csrf"})}),
     addEventListener: (tipo, fn) => {eventos[tipo] = fn;},
   };
   vm.runInNewContext(codigo, {
@@ -64,4 +64,27 @@ test("otra pestana activa conserva la sesion al consultar sin renovarla", async 
   assert.equal(e.estado.destino, null);
   assert.equal(e.documento.documentElement.style.visibility, "");
   assert.equal(e.peticiones.at(-1).method, "GET");
+});
+
+
+test("HTML validado aparece sin esperar otra solicitud de red", async () => {
+  const e = await entorno("899");
+  assert.notEqual(e.documento.documentElement.style.visibility, "hidden");
+  assert.equal(e.peticiones.length, 0);
+  e.eventos.pageshow({persisted: false});
+  await e.resolver();
+  assert.equal(e.peticiones.length, 0);
+  e.estado.status = 401;
+  await e.avanzar(899000);
+  assert.equal(e.documento.documentElement.style.visibility, "hidden");
+  assert.equal(e.estado.destino, "/?sesion=expirada");
+});
+
+test("pagina restaurada desde historial se valida antes de mostrarse", async () => {
+  const e = await entorno("899");
+  e.eventos.pageshow({persisted: true});
+  assert.equal(e.documento.documentElement.style.visibility, "hidden");
+  await e.resolver();
+  assert.equal(e.peticiones.length, 1);
+  assert.equal(e.documento.documentElement.style.visibility, "");
 });

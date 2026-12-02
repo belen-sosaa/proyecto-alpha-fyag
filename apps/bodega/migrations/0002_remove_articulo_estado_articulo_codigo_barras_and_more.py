@@ -5,11 +5,13 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+# Reconcilia el esquema de insumos existente con el estado esperado por las migraciones.
 class AdoptarEsquemaArticulo(migrations.SeparateDatabaseAndState):
     # Reutiliza las columnas existentes en PostgreSQL.
 
     reversible = False
 
+    # Inspecciona el esquema existente para agregar el campo sin duplicar columnas creadas previamente.
     def database_forwards(self, app_label, schema_editor, from_state, to_state):
         conexion = schema_editor.connection
         if conexion.vendor != 'postgresql':
@@ -74,6 +76,7 @@ operaciones_articulo = [
 ]
 
 
+# Ordena los cambios de esquema y datos; las dependencias indican que migraciones deben existir antes.
 class Migration(migrations.Migration):
     dependencies = [
         ('bodega', '0001_initial'),

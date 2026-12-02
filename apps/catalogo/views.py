@@ -23,6 +23,7 @@ from apps.despachos.models import Despacho
 logger = logging.getLogger(__name__)
 
 
+# Recupera la ficha documental y controla la indisponibilidad de MongoDB en la pantalla.
 def _leer_especificaciones(articulo):
     try:
         documento = obtener_especificaciones(articulo.pk)
@@ -40,6 +41,7 @@ def _leer_especificaciones(articulo):
     return None, False
 
 
+# Combina la navegacion del usuario con el titulo de la pantalla del catalogo.
 def contexto_catalogo(usuario, titulo="Catálogo de insumos"):
     contexto = contexto_operativo(usuario)
     contexto.update(modulo_actual=contexto["modulos_operativos"]["catalogo"], titulo_panel=titulo)
@@ -65,6 +67,7 @@ def datos_articulo(articulo):
     }
 
 
+# Completa el guardado documental y comunica si la ficha tecnica necesita un reintento.
 def _finalizar_guardado_catalogo(request, articulo, datos, mensaje):
     try:
         if datos:
@@ -84,6 +87,7 @@ def _finalizar_guardado_catalogo(request, articulo, datos, mensaje):
     return redirect("catalogo_listar")
 
 
+# Consulta el catalogo aplicando filtros y paginacion para limitar los resultados visibles.
 @facultad_requerida("ver_catalogo")
 def catalogo_listar(request):
     busqueda = request.GET.get("q", "").strip()
@@ -104,6 +108,7 @@ def catalogo_listar(request):
     })
 
 
+# Devuelve coincidencias breves para el buscador sin exponer costos a roles no autorizados.
 @facultad_requerida("ver_catalogo")
 @require_GET
 def catalogo_autocompletar(request):
@@ -175,6 +180,7 @@ def articulo_crear(request):
     })
 
 
+# Crea la ficha del insumo con auditoria y coordina el guardado de sus especificaciones.
 @facultad_requerida("ingresar_articulo")
 def catalogo_crear(request):
     contexto = contexto_catalogo(request.user, "Ingresar insumo")
@@ -202,6 +208,7 @@ def catalogo_crear(request):
     })
 
 
+# Lee el articulo bajo bloqueo para no sobrescribir cambios de inventario concurrentes.
 @facultad_requerida("editar_articulo")
 def catalogo_editar(request, pk):
     contexto = contexto_catalogo(request.user, "Editar insumo")
@@ -245,6 +252,7 @@ def catalogo_editar(request, pk):
     })
 
 
+# Impide borrar insumos que tengan existencias o historial operativo asociado.
 @facultad_requerida("eliminar_articulo")
 def catalogo_eliminar(request, pk):
     articulo = get_object_or_404(Articulo, pk=pk)
@@ -297,6 +305,7 @@ def catalogo_eliminar(request, pk):
     })
 
 
+# Activa o desactiva el articulo conservando sus movimientos y registrando el cambio.
 @facultad_requerida("eliminar_articulo")
 @require_POST
 def catalogo_cambiar_estado(request, pk):
@@ -330,6 +339,7 @@ def catalogo_cambiar_estado(request, pk):
 
 
 
+# Presenta la ficha del insumo y habilita informacion adicional segun las facultades del usuario.
 @facultad_requerida("ver_catalogo")
 def articulo_detalle(request, pk):
     articulo = get_object_or_404(Articulo.objects.select_related("categoria"), pk=pk)

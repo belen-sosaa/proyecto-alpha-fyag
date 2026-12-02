@@ -1,3 +1,4 @@
+// Sugerencias del catalogo con cancelacion de consultas y navegacion por teclado.
 (() => {
   const form = document.querySelector("[data-autocompletar-url]");
   const input = form?.querySelector("#q");
@@ -9,6 +10,7 @@
   let opciones = [];
   let indiceActivo = -1;
 
+  // Cancela la consulta anterior y limpia el estado visible y accesible de las sugerencias.
   const cerrar = () => {
     if (controlador) controlador.abort();
     controlador = null;
@@ -20,6 +22,7 @@
     indiceActivo = -1;
   };
 
+  // Mueve la seleccion de teclado y comunica la opcion activa a las tecnologias de asistencia.
   const establecerActivo = (indice) => {
     if (!opciones.length) return;
     indiceActivo = (indice + opciones.length) % opciones.length;
@@ -33,6 +36,7 @@
     });
   };
 
+  // Muestra el estado de la busqueda sin convertirlo en una opcion seleccionable.
   const mostrarMensaje = (mensaje) => {
     const elemento = document.createElement("div");
     elemento.className = "catalogo-sugerencia";
@@ -46,6 +50,7 @@
     indiceActivo = -1;
   };
 
+  // Construye enlaces de sugerencias usando texto seguro y los datos devueltos por la API.
   const mostrarResultados = (articulos) => {
     if (!articulos.length) {
       mostrarMensaje("No se encontraron coincidencias.");
@@ -77,6 +82,7 @@
     input.setAttribute("aria-expanded", "true");
   };
 
+  // Cancela solicitudes anteriores y descarta respuestas que ya no coinciden con el texto actual.
   const buscar = async (consulta) => {
     if (controlador) controlador.abort();
     controlador = new AbortController();

@@ -2,6 +2,7 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+# Traslada la identificacion del modelo entre aplicaciones conservando la referencia administrativa.
 def mover_tipo_de_contenido(apps, schema_editor, origen, destino):
     tipos = apps.get_model("contenttypes", "ContentType").objects.using(
         schema_editor.connection.alias
@@ -17,14 +18,17 @@ def mover_tipo_de_contenido(apps, schema_editor, origen, destino):
     despacho.save(update_fields=["app_label"])
 
 
+# Asocia el tipo de contenido al modulo que pasa a administrar los despachos.
 def adoptar_tipo_de_contenido(apps, schema_editor):
     mover_tipo_de_contenido(apps, schema_editor, "bodega", "despachos")
 
 
+# Revierte la asociacion del tipo de contenido al deshacer la migracion.
 def devolver_tipo_de_contenido(apps, schema_editor):
     mover_tipo_de_contenido(apps, schema_editor, "despachos", "bodega")
 
 
+# Ordena los cambios de esquema y datos; las dependencias indican que migraciones deben existir antes.
 class Migration(migrations.Migration):
     initial = True
 

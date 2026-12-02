@@ -1,3 +1,4 @@
+// Recorridos de ayuda adaptados a los controles visibles y al modulo del usuario.
 (() => {
   const app = document.querySelector(".panel-operativo[data-guia-module]");
   if (!app) return;
@@ -5,6 +6,7 @@
   const storageKey = "fyag-tour-v1-done";
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
+  // Crea elementos de la guia y asigna texto sin interpretarlo como HTML.
   function makeElement(tag, className, text) {
     const element = document.createElement(tag);
     if (className) element.className = className;
@@ -12,6 +14,7 @@
     return element;
   }
 
+  // Descarta controles ocultos, deshabilitados o fuera del flujo visible antes de guiarlos.
   function isVisible(element) {
     if (!(element instanceof HTMLElement) || !element.isConnected) return false;
     if (
@@ -259,6 +262,7 @@
     ],
   };
 
+  // Identifica el modulo actual para seleccionar las instrucciones contextuales pertinentes.
   function getModule() {
     const module = app.dataset.guiaModule;
     if (module) return module;
@@ -272,6 +276,7 @@
     return "";
   }
 
+  // Resuelve selectores de los pasos y conserva los destinos disponibles en esta pantalla.
   function resolveSteps(steps) {
     return steps
       .map((step) => ({
@@ -283,6 +288,7 @@
       .filter((step) => isVisible(step.element));
   }
 
+  // Ordena la guia segun la posicion real de los controles en el documento.
   function orderStepsByDocumentPosition(steps) {
     return steps
       .map((step) => ({
@@ -301,6 +307,7 @@
       });
   }
 
+  // Prepara el recorrido general con los accesos que existen para el usuario actual.
   function getGeneralSteps() {
     const steps = generalSteps.slice();
     steps.push(
@@ -327,6 +334,7 @@
     return steps;
   }
 
+  // Selecciona los pasos propios del modulo que se esta mostrando.
   function getContextualSteps() {
     const module = getModule();
     const title = app.dataset.guiaTitle || module || "esta pantalla";
@@ -345,6 +353,7 @@
   let activeTour = null;
   let placementFrame = null;
 
+  // Agrupa cambios de posicion en un solo cuadro para evitar recalculos repetidos del dialogo.
   function schedulePlaceGuide() {
     if (!activeTour || placementFrame !== null) return;
     placementFrame = window.requestAnimationFrame(() => {
@@ -353,11 +362,13 @@
     });
   }
 
+  // Activa el seguimiento necesario para mantener la guia alineada con su control objetivo.
   function startGuideTracking() {
     window.addEventListener("resize", schedulePlaceGuide, { passive: true });
     window.addEventListener("scroll", schedulePlaceGuide, { capture: true, passive: true });
   }
 
+  // Libera observadores o eventos de posicion cuando la guia deja de estar activa.
   function stopGuideTracking() {
     window.removeEventListener("resize", schedulePlaceGuide);
     window.removeEventListener("scroll", schedulePlaceGuide, true);
@@ -367,6 +378,7 @@
     }
   }
 
+  // Retira resaltados y efectos de la guia para devolver la pantalla a su estado normal.
   function clearGuideEffects() {
     spotlight.classList.remove("is-sweeping");
     spotlight.removeAttribute("style");
@@ -376,6 +388,7 @@
 
   const targetResizeObserver = new ResizeObserver(schedulePlaceGuide);
 
+  // Ajusta el marco decorativo al tamano del control resaltado.
   function updateNeonFrameSize() {
     const bounds = neonFrame.getBoundingClientRect();
     const frameWidth = bounds.width;
@@ -400,6 +413,7 @@
   const neonFrameResizeObserver = new ResizeObserver(updateNeonFrameSize);
   neonFrameResizeObserver.observe(spotlight);
 
+  // Recuerda localmente que el recorrido ya termino para evitar repetirlo automaticamente.
   function storeTourDone() {
     try {
       window.localStorage.setItem(storageKey, "true");
@@ -408,6 +422,7 @@
     }
   }
 
+  // Cierra el recorrido y limpia sus efectos, registrando la finalizacion cuando corresponde.
   function finishTour(completed) {
     if (!activeTour) return;
     const tour = activeTour;
@@ -425,6 +440,7 @@
     if (tour.onFinish) tour.onFinish();
   }
 
+  // Ubica la ayuda junto al control sin desbordar los limites de la pantalla.
   function placeGuide() {
     if (!activeTour || !dialog.open) return;
     const step = activeTour.steps[activeTour.index];
@@ -504,6 +520,7 @@
     card.style.top = `${cardTop}px`;
   }
 
+  // Selecciona un paso valido, actualiza el texto y enfoca el control al que se refiere.
   function showStep(requestedIndex, direction = 1) {
     if (!activeTour) return;
     let index = requestedIndex;
@@ -565,6 +582,7 @@
     });
   }
 
+  // Inicializa un recorrido con sus pasos, etiqueta y comportamiento al terminar.
   function startTour(steps, labelText, markDone, onFinish = null) {
     if (dialog.open) finishTour(false);
     const availableSteps = resolveSteps(steps);
@@ -615,7 +633,7 @@
   document.querySelectorAll("[data-guia-contextual]").forEach((button) => {
     button.addEventListener("click", () => {
       const title = app.dataset.guiaTitle || getModule() || "esta pantalla";
-      startTour(getContextualSteps(), `Guía contextual · ${title}`, false);
+      startTour(getContextualSteps(), `Guía contextual | ${title}`, false);
     });
   });
 
@@ -631,6 +649,7 @@
     });
   });
 
+  // Inicia la introduccion general cuando se solicita o aun no se ha completado.
   function startGeneralTour() {
     const menuButton = document.querySelector("[data-abrir-menu]");
     const menu = document.getElementById("menu-operativo");

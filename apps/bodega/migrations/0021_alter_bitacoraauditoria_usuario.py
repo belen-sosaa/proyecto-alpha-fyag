@@ -6,6 +6,7 @@ from django.db import migrations, models
 from django.db.migrations.exceptions import IrreversibleError
 
 
+# Restaura la proteccion del historial tras cambiar la estructura de la bitacora en SQLite.
 def recrear_triggers_historial_sqlite(apps, schema_editor):
     if schema_editor.connection.vendor != "sqlite":
         return
@@ -23,6 +24,7 @@ def recrear_triggers_historial_sqlite(apps, schema_editor):
             """)
 
 
+# Evita deshacer la nulabilidad del usuario si existen intentos de acceso sin cuenta asociada.
 def impedir_reversa_con_intentos_anonimos(apps, schema_editor):
     bitacora = apps.get_model("bodega", "BitacoraAuditoria")
     if bitacora.objects.filter(usuario__isnull=True).exists():
@@ -31,6 +33,7 @@ def impedir_reversa_con_intentos_anonimos(apps, schema_editor):
         )
 
 
+# Ordena los cambios de esquema y datos; las dependencias indican que migraciones deben existir antes.
 class Migration(migrations.Migration):
 
     dependencies = [

@@ -1,6 +1,8 @@
+// Efectos decorativos que siguen el puntero y respetan las preferencias de movimiento.
 (() => {
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const root = document.documentElement;
+  // Respeta las preferencias de movimiento y ahorro antes de ejecutar efectos decorativos.
   const motionDisabled = () =>
     document.hidden || reduceMotion.matches || root.dataset.motion === "paused";
   const synchronizeAnimationTimeline = (
@@ -77,8 +79,10 @@
 
   let rafId = null;
   const ease = 0.14;
+  // Acerca el valor actual al objetivo gradualmente para evitar saltos bruscos en la animacion.
   const lerp = (current, target) => current + (target - current) * ease;
 
+  // Actualiza las capas decorativas en un cuadro de animacion segun la posicion del puntero.
   const animate = () => {
     rafId = null;
     if (motionDisabled()) return;
@@ -109,12 +113,14 @@
     if (moving) rafId = window.requestAnimationFrame(animate);
   };
 
+  // Solicita un cuadro de animacion sin duplicar trabajo si ya existe uno pendiente.
   const schedule = () => {
     if (!motionDisabled() && rafId === null) {
       rafId = window.requestAnimationFrame(animate);
     }
   };
 
+  // Detiene el seguimiento del puntero y devuelve las capas a su estado de reposo.
   const stopFollowing = () => {
     if (rafId !== null) {
       window.cancelAnimationFrame(rafId);

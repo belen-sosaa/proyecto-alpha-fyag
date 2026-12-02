@@ -1,3 +1,4 @@
+// Preferencias de apariencia, perfil y comportamiento del menu en escritorio y movil.
 const rootElement = document.documentElement;
 const themeButton = document.querySelector("[data-theme-toggle]");
 const themeLabel = themeButton && themeButton.querySelector("[data-theme-label]");
@@ -10,6 +11,7 @@ const applyPreferencesButton = document.querySelector("[data-aplicar-preferencia
 const settingsStatus = document.querySelector("[data-configuracion-estado]");
 const profileDialog = document.getElementById("panel-perfil");
 
+// Guarda preferencias locales y comunica cuando el navegador no permite persistirlas.
 function savePreference(key, value) {
   try {
     localStorage.setItem(key, value);
@@ -22,6 +24,7 @@ function savePreference(key, value) {
   }
 }
 
+// Sincroniza tema, iconos y controles; solo persiste la eleccion cuando se solicita.
 function applyTheme(theme, persist = false) {
   const isDark = theme === "dark";
   rootElement.dataset.theme = isDark ? "dark" : "light";
@@ -36,6 +39,7 @@ function applyTheme(theme, persist = false) {
   if (persist) savePreference("fyag-theme", isDark ? "dark" : "light");
 }
 
+// Aplica la preferencia de movimiento sin desactivar los controles funcionales de la pagina.
 function applyMotionPaused(paused, persist = false) {
   if (paused) rootElement.dataset.motion = "paused";
   else delete rootElement.dataset.motion;
@@ -43,6 +47,7 @@ function applyMotionPaused(paused, persist = false) {
   if (persist) savePreference("fyag-motion", paused ? "paused" : "running");
 }
 
+// Activa el modo grafico de menor costo para dispositivos con menos recursos.
 function applyBlurSaving(enabled, persist = false) {
   if (enabled) rootElement.dataset.blur = "off";
   else delete rootElement.dataset.blur;
@@ -98,6 +103,7 @@ if (applyPreferencesButton) {
 
 const openProfileButton = document.querySelector("[data-abrir-perfil]");
 const closeProfileButton = profileDialog && profileDialog.querySelector("[data-cerrar-perfil]");
+// Cierra el dialogo del perfil y restablece el estado de sus controles.
 function closeProfilePanel() {
   if (!profileDialog) return;
   if (typeof profileDialog.close === "function") {
@@ -175,6 +181,7 @@ if (menuOperativo) {
   }, { passive: true });
 
   let idlePerimeterTimer;
+  // Reinicia la espera que habilita el efecto visual del borde cuando cesa la interaccion.
   const resetIdlePerimeter = () => {
     menuOperativo.classList.remove("is-idle-perimeter");
     window.clearTimeout(idlePerimeterTimer);
@@ -183,6 +190,7 @@ if (menuOperativo) {
     }, 10000);
   };
   let interactionReleaseTimer;
+  // Pausa efectos del menu durante la interaccion para mantener legibles sus controles.
   const pauseSidebarEffects = () => {
     menuOperativo.classList.add("is-interacting");
     resetIdlePerimeter();
@@ -191,6 +199,7 @@ if (menuOperativo) {
       menuOperativo.classList.remove("is-interacting");
     }, 400);
   };
+  // Reanuda los efectos del menu despues de liberar la interaccion.
   const releaseSidebarEffects = () => {
     resetIdlePerimeter();
     window.clearTimeout(interactionReleaseTimer);

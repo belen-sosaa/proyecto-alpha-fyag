@@ -8,7 +8,9 @@ from apps.empleados.roles import BODEGUERO, FINANZAS
 from .models import EntidadComercial
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class FichasComercialesTests(TestCase):
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     def setUp(self):
         finanzas = get_user_model().objects.create_user(username="finanzas_fichas")
         finanzas.groups.add(Group.objects.create(name=FINANZAS))
@@ -22,6 +24,7 @@ class FichasComercialesTests(TestCase):
             "contactos-1-nombre": "Contacto de pagos",
         }
 
+    # Verifica el escenario: finanzas puede guardar buscar y editar la ficha.
     def test_finanzas_puede_guardar_buscar_y_editar_la_ficha(self):
         self.assertContains(self.client.get(reverse("finanzas")), reverse("entidades"))
         self.assertRedirects(self.client.post(reverse("entidad_crear"), self.datos), reverse("entidades"))
@@ -40,6 +43,7 @@ class FichasComercialesTests(TestCase):
         self.assertEqual(ficha.direccion, "Dirección nueva")
         self.assertEqual(ficha.contactos.count(), 1)
 
+    # Verifica el escenario: bodeguero no puede consultar ni editar la ficha bancaria.
     def test_bodeguero_no_puede_consultar_ni_editar_la_ficha_bancaria(self):
         antigua = EntidadComercial.objects.create(rut="11.111.111-1", razon_social="Entidad anterior")
         self.assertContains(

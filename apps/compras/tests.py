@@ -13,7 +13,9 @@ from apps.empleados.roles import ADMIN_BODEGA, BODEGUERO, FINANZAS
 from .models import DetalleFactura, EntidadComercial, FacturaCompra
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class IngresoFacturaTests(TestCase):
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     @classmethod
     def setUpTestData(cls):
         cls.usuarios = {}
@@ -26,6 +28,7 @@ class IngresoFacturaTests(TestCase):
         cls.articulo = Articulo.objects.create(sku="QA-1", descripcion="Filtro", categoria=categoria, stock_fisico=10)
         cls.otro_articulo = Articulo.objects.create(sku="QA-2", descripcion="Válvula", categoria=categoria, stock_fisico=2)
 
+    # Construye una compra de prueba y la envia al endpoint de registro.
     def registrar(self):
         return self.client.post(reverse("registrar_factura"), {
             "proveedor_id": self.proveedor.pk,
@@ -38,10 +41,12 @@ class IngresoFacturaTests(TestCase):
             ],
         }, content_type="application/json")
 
+    # Solicita la recepcion del documento de prueba para comprobar sus efectos sobre inventario.
     def confirmar(self, factura_id):
         return self.client.post(reverse("confirmar_ingreso"), {"factura_id": factura_id},
                                 content_type="application/json")
 
+    # Prepara documentos de distintos tipos para verificar referencias y reglas de abastecimiento.
     def registrar_documento(
         self, tipo, folio, lineas, origen=None, proveedor=None, descuentos_generales="0.00",
     ):
@@ -52,6 +57,7 @@ class IngresoFacturaTests(TestCase):
             "detalles": lineas,
         }, content_type="application/json")
 
+    # Verifica el escenario: factura web con varias lineas y precio de lista al confirmar.
     def test_factura_web_con_varias_lineas_y_precio_de_lista_al_confirmar(self):
         self.client.force_login(self.usuarios[ADMIN_BODEGA])
         vista = reverse("vista_registrar_compra")
@@ -81,6 +87,7 @@ class IngresoFacturaTests(TestCase):
             accion="COMPRA", entidad="Articulo", id_registro=self.articulo.pk,
         ).exists())
 
+    # Verifica el escenario: guia y factura asociada actualizan existencias una sola vez.
     def test_guia_y_factura_asociada_actualizan_existencias_una_sola_vez(self):
         self.client.force_login(self.usuarios[ADMIN_BODEGA])
         linea = {"articulo_id": self.articulo.pk, "cantidad": 4}
@@ -105,6 +112,7 @@ class IngresoFacturaTests(TestCase):
         self.assertEqual(str(self.articulo.precio_lista), "150.00")
         self.assertEqual(MovimientoCardex.objects.get().documento_referencia, "Guía de despacho GUIA-1")
 
+    # Verifica el escenario: factura asociada revaloriza solo las unidades de su guia.
     def test_factura_asociada_revaloriza_solo_las_unidades_de_su_guia(self):
         articulo = Articulo.objects.create(
             sku="GUIA-PMP",
@@ -144,6 +152,7 @@ class IngresoFacturaTests(TestCase):
         self.assertEqual(articulo.costo_promedio, Decimal("21.00"))
         self.assertEqual(articulo.ultimo_costo_compra, Decimal("22.00"))
 
+    # Verifica el escenario: nota de credito limita stock e importe y conserva la factura.
     def test_nota_de_credito_limita_stock_e_importe_y_conserva_la_factura(self):
         self.client.force_login(self.usuarios[ADMIN_BODEGA])
         linea = {"articulo_id": self.articulo.pk, "cantidad": 4, "precio_unitario_neto": "100"}
@@ -183,6 +192,7 @@ class IngresoFacturaTests(TestCase):
         self.client.force_login(self.usuarios[ADMIN_BODEGA])
         self.assertEqual(self.client.get(reverse("finanzas")).context["resumen"]["total"], Decimal("119.00"))
 
+    # Verifica el escenario: factura y confirmacion guardan datos y bloquean un ingreso duplicado.
     def test_factura_y_confirmacion_guardan_datos_y_bloquean_un_ingreso_duplicado(self):
         self.client.force_login(self.usuarios[FINANZAS])
         registro = self.registrar()
@@ -215,11 +225,13 @@ class IngresoFacturaTests(TestCase):
         self.assertEqual(self.articulo.stock_fisico, 12)
         self.assertEqual(MovimientoCardex.objects.count(), 2)
 
+    # Verifica el escenario: si falla la segunda linea se revierte toda la confirmacion.
     def test_si_falla_la_segunda_linea_se_revierte_toda_la_confirmacion(self):
         self.client.force_login(self.usuarios[ADMIN_BODEGA])
         factura_id = self.registrar().json()["id"]
         crear_evento = BitacoraAuditoria.objects.create
 
+        # Interrumpe una confirmacion de varias lineas para comprobar la reversion de toda la transaccion.
         def fallar_segunda_linea(**datos):
             if datos["valor_nuevo"]["articulo_id"] == self.otro_articulo.pk:
                 raise IntegrityError("Fallo simulado")
@@ -240,6 +252,7 @@ class IngresoFacturaTests(TestCase):
         self.assertFalse(BitacoraAuditoria.objects.exists())
         self.assertEqual(FacturaCompra.objects.get(pk=factura_id).estado_ingreso, FacturaCompra.EstadoIngreso.PENDIENTE)
 
+    # Verifica el escenario: proveedores sesion permisos y facturas historicas.
     def test_proveedores_sesion_permisos_y_facturas_historicas(self):
         self.assertEqual(self.registrar().status_code, 401)
         self.client.force_login(self.usuarios[BODEGUERO])
@@ -256,6 +269,7 @@ class IngresoFacturaTests(TestCase):
         self.assertEqual(respuesta.json()["codigo"], "FACTURA_HISTORICA")
 
 
+    # Verifica el escenario: formulario registra factura y bodega confirma sin duplicar stock.
     def test_formulario_registra_factura_y_bodega_confirma_sin_duplicar_stock(self):
         self.client.force_login(self.usuarios[FINANZAS])
         ruta = reverse("vista_registrar_compra")
@@ -278,6 +292,7 @@ class IngresoFacturaTests(TestCase):
         self.assertRedirects(self.client.post(ruta_ingreso), reverse("compras"))
         self.assertEqual(Articulo.objects.get(pk=self.articulo.pk).stock_fisico, 12)
 
+    # Verifica el escenario: excel lee compras reconciliadas y restringe costos.
     def test_excel_lee_compras_reconciliadas_y_restringe_costos(self):
         from io import BytesIO
 
@@ -294,6 +309,7 @@ class IngresoFacturaTests(TestCase):
         self.client.force_login(self.usuarios[BODEGUERO])
         self.assertEqual(self.client.get(ruta).status_code, 403)
 
+    # Verifica el escenario: boleta independiente prorratea descuento y actualiza pmp.
     def test_boleta_independiente_prorratea_descuento_y_actualiza_pmp(self):
         self.client.force_login(self.usuarios[FINANZAS])
         articulo = Articulo.objects.create(
@@ -325,6 +341,7 @@ class IngresoFacturaTests(TestCase):
         self.assertEqual(movimiento.tipo, MovimientoCardex.Tipo.INGRESO)
         self.assertEqual(movimiento.documento_referencia, "Boleta BOL-2026-1")
 
+    # Verifica el escenario: compras sucesivas ponderan el costo por stock.
     def test_compras_sucesivas_ponderan_el_costo_por_stock(self):
         articulo = Articulo.objects.create(
             sku="PMP-1", descripcion="Material PMP", categoria=self.articulo.categoria,
@@ -354,6 +371,7 @@ class IngresoFacturaTests(TestCase):
         self.assertEqual(articulo.costo_promedio, Decimal("15.00"))
         self.assertEqual(articulo.ultimo_costo_compra, Decimal("20.00"))
 
+    # Verifica el escenario: nota credito puede dejar stock en cero sin perder trazabilidad pmp.
     def test_nota_credito_puede_dejar_stock_en_cero_sin_perder_trazabilidad_pmp(self):
         articulo = Articulo.objects.create(
             sku="NC-0", descripcion="Material devuelto", categoria=self.articulo.categoria,
@@ -381,7 +399,9 @@ class IngresoFacturaTests(TestCase):
         self.assertEqual(reversa.stock_resultante, 0)
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class UltimosPreciosTests(TestCase):
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     @classmethod
     def setUpTestData(cls):
         User = get_user_model()
@@ -394,6 +414,7 @@ class UltimosPreciosTests(TestCase):
         cls.articulo = Articulo.objects.create(sku="QA-1", descripcion="Filtro", categoria=categoria)
         cls.otro_articulo = Articulo.objects.create(sku="QA-2", descripcion="Válvula", categoria=categoria)
 
+    # Crea un documento historico de prueba para comprobar el orden de los precios consultados.
     def crear_compra(self, folio, fecha, articulo, costo, tipo_documento="FACTURA"):
         factura = FacturaCompra.objects.create(
             proveedor=self.proveedor, folio=folio, fecha_emision=fecha,
@@ -405,6 +426,7 @@ class UltimosPreciosTests(TestCase):
         )
         return factura
 
+    # Verifica el escenario: de cinco compras devuelve tres facturas distintas en orden.
     def test_de_cinco_compras_devuelve_tres_facturas_distintas_en_orden(self):
         facturas = [self.crear_compra(str(i), fecha, self.articulo, i) for i, fecha in enumerate((
             "2026-11-20", "2026-11-15", "2026-11-19", "2026-11-20", "2026-11-17",
@@ -444,6 +466,7 @@ class UltimosPreciosTests(TestCase):
         self.client.force_login(self.bodeguero)
         self.assertNotContains(self.client.get(detalle_url), "Proveedor QA")
 
+    # Verifica el escenario: consulta sin compras articulo inexistente y permisos.
     def test_consulta_sin_compras_articulo_inexistente_y_permisos(self):
         api = reverse("api_ultimos_precios", args=[self.articulo.pk])
         pagina = reverse("ultimos_precios")

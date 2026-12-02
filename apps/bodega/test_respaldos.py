@@ -11,8 +11,10 @@ from django.core.management.base import CommandError
 from django.test import SimpleTestCase, override_settings
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 @override_settings(MONGO_URI="mongodb://localhost", MONGO_DB_NAME="fyag_pruebas")
 class RespaldosTests(SimpleTestCase):
+    # Verifica el escenario: publica solo despues de cifrar ambos dumps.
     @patch("apps.bodega.management.commands.respaldar_datos.shutil.which", side_effect=lambda nombre: nombre)
     @patch("apps.bodega.management.commands.respaldar_datos.subprocess.run")
     @patch("apps.bodega.management.commands.respaldar_datos.connection")
@@ -20,6 +22,7 @@ class RespaldosTests(SimpleTestCase):
         conexion.vendor = "postgresql"
         conexion.get_connection_params.return_value = {"host": "localhost", "dbname": "pruebas"}
 
+        # Prepara las salidas simuladas de las herramientas de respaldo sin usar bases reales.
         def generar(comando, **kwargs):
             programa = comando[0]
             if programa == "pg_dump":
@@ -41,6 +44,7 @@ class RespaldosTests(SimpleTestCase):
             self.assertTrue(archivos[0].name.endswith(".tar.gpg"))
             self.assertEqual(archivos[0].read_bytes(), b"cifrado simulado")
 
+            # Simula un fallo de cifrado para verificar que no se publique un respaldo incompleto.
             def fallar_al_cifrar(comando, **kwargs):
                 if comando[0] == "gpg":
                     raise CalledProcessError(1, comando)

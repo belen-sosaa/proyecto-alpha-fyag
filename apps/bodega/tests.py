@@ -41,7 +41,9 @@ from apps.empleados.roles import (
 )
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class RolesTests(TestCase):
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     @classmethod
     def setUpTestData(cls):
         cls.usuarios = {}
@@ -54,23 +56,27 @@ class RolesTests(TestCase):
             usuario.groups.add(grupo)
             cls.usuarios[rol] = usuario
 
+    # Verifica el escenario: reconoce los roles operativos.
     def test_reconoce_los_roles_operativos(self):
         self.assertCountEqual(roles_validos(), self.usuarios)
         for rol, usuario in self.usuarios.items():
             with self.subTest(rol=rol):
                 self.assertEqual(rol_principal(usuario), rol)
 
+    # Verifica el escenario: finanzas y gerente pueden emitir orden de compra.
     def test_finanzas_y_gerente_pueden_emitir_orden_de_compra(self):
         for rol, usuario in self.usuarios.items():
             with self.subTest(rol=rol):
                 self.assertEqual(puede(usuario, "emitir_oc"), rol in (FINANZAS, GERENTE))
 
+    # Verifica el escenario: ti y gerente pueden gestionar usuarios.
     def test_ti_y_gerente_pueden_gestionar_usuarios(self):
         for rol, usuario in self.usuarios.items():
             with self.subTest(rol=rol):
                 self.assertEqual(puede(usuario, "gestionar_usuarios"), rol in (ADMIN_TI, GERENTE))
         self.assertEqual(claves_de(self.usuarios[ADMIN_TI]), ("panel", "usuarios"))
 
+    # Verifica el escenario: gerente tiene todas las facultades excepto solicitar reposicion.
     def test_gerente_tiene_todas_las_facultades_excepto_solicitar_reposicion(self):
         gerente = self.usuarios[GERENTE]
         gerente.groups.add(self.usuarios[RRHH].groups.get())
@@ -93,18 +99,22 @@ class RolesTests(TestCase):
                 self.assertEqual(self.client.get(reverse(ruta)).status_code, 200)
         self.assertEqual(self.client.get(reverse("cardex")).status_code, 200)
 
+    # Verifica el escenario: bodeguero puede crear presupuesto desde compras.
     def test_bodeguero_puede_crear_presupuesto_desde_compras(self):
         usuario = self.usuarios[BODEGUERO]
         self.assertIn("compras", claves_de(usuario))
         self.assertTrue(permisos_de(usuario)["crear_presupuesto"])
 
+    # Verifica el escenario: grupo desconocido no concede facultades.
     def test_grupo_desconocido_no_concede_facultades(self):
         usuario = get_user_model().objects.create_user(username="usuario_legado")
         usuario.groups.add(Group.objects.create(name="Admin"))
         self.assertEqual(rol_principal(usuario), SIN_ROL)
         self.assertFalse(puede(usuario, "ingresar_articulo"))
 
+    # Verifica el escenario: decorador exige autenticacion y facultad.
     def test_decorador_exige_autenticacion_y_facultad(self):
+        # Prepara una solicitud de despacho de prueba para comparar la respuesta entre roles.
         @facultad_requerida("emitir_oc")
         def emitir(request):
             return HttpResponse()
@@ -120,6 +130,7 @@ class RolesTests(TestCase):
         solicitud.user = self.usuarios[FINANZAS]
         self.assertEqual(emitir(solicitud).status_code, 200)
 
+    # Verifica el escenario: formulario actual conserva sus roles autorizados.
     def test_formulario_actual_conserva_sus_roles_autorizados(self):
         url = reverse("articulo_crear")
         self.client.force_login(self.usuarios[ADMIN_TI])
@@ -134,6 +145,7 @@ class RolesTests(TestCase):
         self.client.force_login(usuario)
         self.assertEqual(self.client.get(url).status_code, 200)
 
+    # Verifica el escenario: supervisor solo ve recepcion en bodega y despachos.
     def test_supervisor_solo_ve_recepcion_en_bodega_y_despachos(self):
         self.client.force_login(self.usuarios[SUPERVISOR])
         for ruta in ("bodega_web", "despachos"):
@@ -144,6 +156,7 @@ class RolesTests(TestCase):
                 self.assertNotContains(respuesta, f'href="{reverse("catalogo_listar")}"')
                 self.assertNotContains(respuesta, reverse("procesar_despacho"))
 
+    # Verifica el escenario: ti no recibe modulos operativos y finanzas ve su modulo.
     def test_ti_no_recibe_modulos_operativos_y_finanzas_ve_su_modulo(self):
         for rol in (ADMIN_TI, FINANZAS):
             with self.subTest(rol=rol):
@@ -161,6 +174,7 @@ class RolesTests(TestCase):
                     self.assertNotContains(respuesta, f'href="{reverse("finanzas")}"')
                     self.assertNotContains(respuesta, f'href="{reverse("catalogo_listar")}"')
 
+    # Verifica el escenario: modulos operativos separan inventario auditoria y facturas.
     def test_modulos_operativos_separan_inventario_auditoria_y_facturas(self):
         usuario = self.usuarios[ADMIN_BODEGA]
         self.client.force_login(usuario)
@@ -197,6 +211,7 @@ class RolesTests(TestCase):
         self.assertContains(compras, "Factura QA-01")
         self.assertNotContains(compras, total_esperado)
 
+    # Verifica el escenario: roles ajenos a bodega no pueden despachar ni buscar obras.
     def test_roles_ajenos_a_bodega_no_pueden_despachar_ni_buscar_obras(self):
         for rol in (ADMIN_TI, SUPERVISOR, FINANZAS, AUDITOR, RRHH):
             with self.subTest(rol=rol):
@@ -204,6 +219,7 @@ class RolesTests(TestCase):
                 self.assertEqual(self.client.post(reverse("procesar_despacho")).status_code, 403)
                 self.assertEqual(self.client.get(reverse("obras_buscar"), {"q": "Edi"}).status_code, 403)
 
+    # Verifica el escenario: cardex muestra valores de auditoria y protege costos.
     def test_cardex_muestra_valores_de_auditoria_y_protege_costos(self):
         categoria = Categoria.objects.create(nombre="Cardex")
         articulo = Articulo.objects.create(
@@ -238,6 +254,7 @@ class RolesTests(TestCase):
         self.client.force_login(self.usuarios[BODEGUERO])
         self.assertEqual(self.client.get(destino).status_code, 403)
 
+    # Verifica el escenario: bodega y catalogo distinguen stock minimo y critico.
     def test_bodega_y_catalogo_distinguen_stock_minimo_y_critico(self):
         self.client.force_login(self.usuarios[ADMIN_BODEGA])
         categoria = Categoria.objects.create(nombre="Insumos")
@@ -267,6 +284,7 @@ class RolesTests(TestCase):
                     f'<span class="estado-stock{clase_catalogo}">{texto}</span>', html=True,
                 )
 
+    # Verifica el escenario: bodega integra catalogo filtrable y muestra actividad reciente.
     def test_bodega_integra_catalogo_filtrable_y_muestra_actividad_reciente(self):
         usuario = self.usuarios[ADMIN_BODEGA]
         self.client.force_login(usuario)
@@ -324,6 +342,7 @@ class RolesTests(TestCase):
         self.assertNotContains(respuesta_bodeguero, "Obra reciente")
         self.assertNotContains(respuesta_bodeguero, "Último movimiento")
 
+    # Verifica el escenario: bodega pagina el listado completo de insumos.
     def test_bodega_pagina_el_listado_completo_de_insumos(self):
         self.client.force_login(self.usuarios[ADMIN_BODEGA])
         categoria = Categoria.objects.create(nombre="Paginación")
@@ -341,6 +360,7 @@ class RolesTests(TestCase):
         self.assertContains(segunda_pagina, "PG-025")
         self.assertContains(segunda_pagina, "Página 2 de 2")
 
+    # Verifica el escenario: bodega puede despachar y descontar stock.
     def test_bodega_puede_despachar_y_descontar_stock(self):
         self.assertIsNotNone(finders.find("js/obra_auto.js"))
         obra = Obra.objects.create(nombre="Edificio A")
@@ -379,7 +399,9 @@ class RolesTests(TestCase):
                 self.assertFalse(MovimientoCardex.objects.filter(articulo=articulo).exists())
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class AccesoRUTTests(TestCase):
+    # Prepara usuarios y registros de prueba para ejecutar los escenarios con un estado conocido.
     @classmethod
     def setUpTestData(cls):
         cls.usuario = get_user_model().objects.create_user(
@@ -388,6 +410,7 @@ class AccesoRUTTests(TestCase):
         cls.usuario.groups.add(Group.objects.create(name=ADMIN_BODEGA))
         PerfilUsuario.objects.create(usuario=cls.usuario, rut="11.111.111-1")
 
+    # Verifica el escenario: login por rut muestra nombre y rol en web.
     def test_login_por_rut_muestra_nombre_y_rol_en_web(self):
         respuesta = self.client.post(reverse("login"), {
             "rut": "11.111.111-1", "password": "clave-de-test",
@@ -398,6 +421,7 @@ class AccesoRUTTests(TestCase):
         self.assertNotContains(respuesta, "Usuario de Sistema")
         self.assertEqual(self.client.get(reverse("articulo_crear")).status_code, 200)
 
+    # Verifica el escenario: login por rut sin puntos abre inicio para bodega y supervision.
     def test_login_por_rut_sin_puntos_abre_inicio_para_bodega_y_supervision(self):
         for rol in (BODEGUERO, SUPERVISOR):
             with self.subTest(rol=rol):
@@ -410,6 +434,7 @@ class AccesoRUTTests(TestCase):
                 self.assertContains(respuesta, rol)
                 self.client.logout()
 
+    # Verifica el escenario: login no pide elegir version.
     def test_login_no_pide_elegir_version(self):
         respuesta = self.client.get(reverse("login"))
         self.assertContains(respuesta, 'name="rut"')
@@ -419,6 +444,7 @@ class AccesoRUTTests(TestCase):
         self.assertEqual(self.client.get("/static/js/formato_rut.js").status_code, 200)
         self.assertEqual(self.client.get("/static/images/logo_fyag.png").status_code, 200)
 
+    # Verifica el escenario: login respeta el destino original del enlace.
     def test_login_respeta_el_destino_original_del_enlace(self):
         url = reverse("articulo_crear")
         respuesta = self.client.post(reverse("login"), {
@@ -426,6 +452,7 @@ class AccesoRUTTests(TestCase):
         })
         self.assertRedirects(respuesta, url)
 
+    # Verifica el escenario: acceso por rut respeta los permisos de ti.
     def test_acceso_por_rut_respeta_los_permisos_de_ti(self):
         usuario = get_user_model().objects.create_user(username="cuenta_ti", password="clave-de-test")
         usuario.groups.add(Group.objects.create(name=ADMIN_TI))
@@ -439,6 +466,7 @@ class AccesoRUTTests(TestCase):
         self.assertContains(respuesta, ADMIN_TI)
         self.assertEqual(self.client.get(reverse("articulo_crear")).status_code, 403)
 
+    # Verifica el escenario: login rechaza nombre de usuario rut incorrecto y clave erronea.
     def test_login_rechaza_nombre_de_usuario_rut_incorrecto_y_clave_erronea(self):
         for rut, password in (
             ("cuenta_bodega", "clave-de-test"),
@@ -451,6 +479,7 @@ class AccesoRUTTests(TestCase):
                 self.assertContains(respuesta, "RUT o contraseña incorrectos")
                 self.assertNotIn("_auth_user_id", self.client.session)
 
+    # Verifica el escenario: login rechaza cuentas inactivas.
     def test_login_rechaza_cuentas_inactivas(self):
         self.usuario.is_active = False
         self.usuario.save(update_fields=["is_active"])
@@ -460,12 +489,14 @@ class AccesoRUTTests(TestCase):
         self.assertContains(respuesta, "RUT o contraseña incorrectos")
         self.assertNotIn("_auth_user_id", self.client.session)
 
+    # Verifica el escenario: rut es unico independientemente del formato.
     def test_rut_es_unico_independientemente_del_formato(self):
         otro = get_user_model().objects.create_user(username="otro_usuario")
         duplicado = PerfilUsuario(usuario=otro, rut="11111111-1")
         with self.assertRaisesMessage(ValidationError, "RUT"):
             duplicado.full_clean()
 
+    # Verifica el escenario: formatos del rut comparten el bloqueo y su vencimiento.
     def test_formatos_del_rut_comparten_el_bloqueo_y_su_vencimiento(self):
         url = reverse("login")
         inicio = datetime(2026, 11, 19, 15, tzinfo=timezone.utc)

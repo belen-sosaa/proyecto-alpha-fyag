@@ -16,7 +16,9 @@ from .cifrado import PREFIJO, descifrar
 from .models import EntidadComercial
 
 
+# Agrupa escenarios de regresion para comprobar las reglas de este modulo con datos aislados.
 class CifradoBancarioTests(TestCase):
+    # Crea el registro base que necesita el escenario de prueba sin repetir su preparacion.
     def crear(self):
         return EntidadComercial.objects.create(
             rut="11111111-1", razon_social="Proveedor",
@@ -24,11 +26,13 @@ class CifradoBancarioTests(TestCase):
             correo_pagos="pagos@example.com", datos_bancarios="Cuenta antigua 987654",
         )
 
+    # Lee los campos directamente desde SQL para comprobar que no se almacena texto bancario plano.
     def valores_sql(self, pk):
         with connection.cursor() as cursor:
             cursor.execute("SELECT banco, tipo_cuenta, numero_cuenta, correo_pagos, datos_bancarios FROM bodega_entidadcomercial WHERE id = %s", [pk])
             return cursor.fetchone()
 
+    # Verifica el escenario: cifra en sql y conserva edicion y validacion.
     def test_cifra_en_sql_y_conserva_edicion_y_validacion(self):
         ficha = self.crear()
         anteriores = self.valores_sql(ficha.pk)
@@ -48,6 +52,7 @@ class CifradoBancarioTests(TestCase):
         with self.assertRaises(ValidationError):
             EntidadForm().fields["correo_pagos"].clean("no-es-correo")
 
+    # Verifica el escenario: sin clave o clave incorrecta no revela datos.
     def test_sin_clave_o_clave_incorrecta_no_revela_datos(self):
         ficha = self.crear()
         for claves in ((), (Fernet.generate_key().decode(),), ("invalida",)):
@@ -58,11 +63,13 @@ class CifradoBancarioTests(TestCase):
                     with self.assertRaises(ImproperlyConfigured), transaction.atomic():
                         EntidadComercial.objects.filter(pk=ficha.pk).update(numero_cuenta="nuevo")
 
+    # Verifica el escenario: manipulacion y texto plano se rechazan.
     def test_manipulacion_y_texto_plano_se_rechazan(self):
         for valor in ("123456", PREFIJO + "invalido"):
             with self.assertRaises(ImproperlyConfigured):
                 descifrar(valor)
 
+    # Verifica el escenario: rotacion conserva lectura y escribe con clave nueva.
     def test_rotacion_conserva_lectura_y_escribe_con_clave_nueva(self):
         ficha = self.crear()
         nueva = Fernet.generate_key().decode()
@@ -73,6 +80,7 @@ class CifradoBancarioTests(TestCase):
             ficha.refresh_from_db()
             self.assertEqual(ficha.numero_cuenta, "000123456")
 
+    # Verifica el escenario: migracion protege datos anteriores y respeta vacios.
     def test_migracion_protege_datos_anteriores_y_respeta_vacios(self):
         ficha = EntidadComercial.objects.create(rut="11111111-1", razon_social="Anterior")
         with connection.cursor() as cursor:
@@ -87,6 +95,7 @@ class CifradoBancarioTests(TestCase):
         self.assertIsNone(ficha.datos_bancarios)
         self.assertTrue(self.valores_sql(ficha.pk)[2].startswith(PREFIJO))
 
+    # Verifica el escenario: acceso por rol y no cache.
     def test_acceso_por_rol_y_no_cache(self):
         ficha = self.crear()
         for indice, rol in enumerate(ROLES):

@@ -19,14 +19,17 @@ from apps.bodega.models import BitacoraAuditoria
 from .models import ActividadSesion
 
 
+# Deriva un HMAC del identificador de sesion para rastrearlo sin guardar el token utilizable.
 def huella(clave):
     return salted_hmac("fyag.idle-session", clave, algorithm="sha256").hexdigest()
 
 
+# Obtiene el limite de inactividad desde la ultima actividad confirmada por el servidor.
 def vencimiento(registro):
     return registro.ultima_actividad + timedelta(seconds=settings.SESSION_IDLE_TIMEOUT)
 
 
+# Abre el seguimiento de actividad al autenticar y reinicia el estado de cierre de esa sesion.
 @receiver(user_logged_in)
 def iniciar(sender, request, user, **kwargs):
     ActividadSesion.objects.update_or_create(
@@ -35,14 +38,17 @@ def iniciar(sender, request, user, **kwargs):
     )
 
 
+# Marca el cierre voluntario para que el procesador no lo registre luego como expiracion.
 @receiver(user_logged_out)
 def cerrar(sender, request, **kwargs):
     if request and request.session.session_key:
         ActividadSesion.objects.filter(huella=huella(request.session.session_key)).update(cerrada=True)
 
 
+# Bloquea el seguimiento y registra expiracion una sola vez; una sesion vencida nunca se renueva.
 @transaction.atomic
 def comprobar(clave, renovar=False):
+    # Serializa peticiones del navegador y del comando para generar una sola expiracion.
     registro = ActividadSesion.objects.select_for_update().get(pk=clave)
     ahora = timezone.now()
     if not registro.cerrada and ahora >= vencimiento(registro):
@@ -60,10 +66,13 @@ def comprobar(clave, renovar=False):
     return registro
 
 
+# Verifica el vencimiento antes de atender solicitudes y evita almacenar paginas privadas en cache.
 class InactividadMiddleware:
+    # Inicializa InactividadMiddleware con los datos y opciones necesarios para esta instancia.
     def __init__(self, get_response):
         self.get_response = get_response
 
+    # Rechaza sesiones vencidas antes de ejecutar la vista y renueva solo solicitudes aceptadas.
     def __call__(self, request):
         autenticado = request.user.is_authenticated
         if autenticado:
@@ -83,6 +92,8 @@ class InactividadMiddleware:
                 add_never_cache_headers(respuesta)
                 return respuesta
             request.actividad_sesion = registro
+            # El HTML incluye el plazo validado para no ocultar la pantalla esperando otra consulta.
+            request.sesion_restante = max(0, int((vencimiento(registro) - timezone.now()).total_seconds()))
         respuesta = self.get_response(request)
         # Solo solicitudes aceptadas; el sondeo de estado nunca renueva actividad.
         if autenticado:
@@ -92,6 +103,7 @@ class InactividadMiddleware:
         return respuesta
 
 
+# GET consulta sin renovar; POST con CSRF renueva solo una sesion que todavia es valida.
 @never_cache
 @require_http_methods(["GET", "POST"])
 def actividad(request):

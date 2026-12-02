@@ -8,6 +8,7 @@ import django.db.models.deletion
 PARAMETRO_CONDICION = "condition" if DJANGO_VERSION >= (5, 1) else "check"
 
 
+# Reinstala los triggers que SQLite pierde al reconstruir tablas durante un cambio de esquema.
 def restaurar_proteccion_sqlite(apps, schema_editor):
     if schema_editor.connection.vendor != "sqlite":
         return
@@ -25,6 +26,7 @@ def restaurar_proteccion_sqlite(apps, schema_editor):
         """)
 
 
+# Ordena los cambios de esquema y datos; las dependencias indican que migraciones deben existir antes.
 class Migration(migrations.Migration):
 
     dependencies = [

@@ -13,6 +13,7 @@ FUNCION = 'bodega_rechazar_cambio_historial'
 PARAMETRO_CONDICION = 'condition' if DJANGO_VERSION >= (5, 1) else 'check'
 
 
+# Instala triggers que impiden modificar o eliminar movimientos y bitacora mediante SQL.
 def proteger_historial(apps, schema_editor):
     vendor = schema_editor.connection.vendor
     quote = schema_editor.quote_name
@@ -68,6 +69,7 @@ def retirar_proteccion(apps, schema_editor):
         schema_editor.execute(f'DROP FUNCTION {quote(FUNCION)}()')
 
 
+# Ordena los cambios de esquema y datos; las dependencias indican que migraciones deben existir antes.
 class Migration(migrations.Migration):
 
     dependencies = [

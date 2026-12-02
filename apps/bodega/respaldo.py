@@ -14,6 +14,7 @@ from .models import EnvioCardex
 logger = logging.getLogger(__name__)
 
 
+# Construye el respaldo documental a partir del movimiento SQL que actua como fuente de verdad.
 def documento_cardex(movimiento, **referencias):
     return {
         "_id": str(movimiento.pk),
@@ -31,6 +32,7 @@ def documento_cardex(movimiento, **referencias):
     }
 
 
+# Envia documentos a MongoDB de forma idempotente y deja propagar los fallos al procesador.
 def guardar_respaldo_cardex(documentos):
     operaciones = [
         UpdateOne({"_id": documento["_id"]}, {"$setOnInsert": documento}, upsert=True)
@@ -40,6 +42,7 @@ def guardar_respaldo_cardex(documentos):
         obtener_base()["cardex"].bulk_write(operaciones, ordered=False)
 
 
+# Guarda los envios pendientes dentro de la misma transaccion que el movimiento SQL.
 def encolar_respaldo_cardex(documentos):
     ahora = timezone.now()
     EnvioCardex.objects.bulk_create([
@@ -52,6 +55,7 @@ def encolar_respaldo_cardex(documentos):
     ])
 
 
+# Reclama envios pendientes y reintenta fallos sin deshacer operaciones ya confirmadas.
 def procesar_envios_cardex(limite):
     enviados = fallidos = 0
     for _ in range(limite):
