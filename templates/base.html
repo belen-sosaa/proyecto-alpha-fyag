@@ -4,6 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" href="{% static 'images/logo_fyag.png' %}">
   <script>
     try {
       const root = document.documentElement;
@@ -427,7 +428,7 @@
           {% if modulo_actual.subnavegacion %}
             <nav aria-label="Secciones del módulo" class="subnavegacion-modulo">
               {% for enlace in modulo_actual.subnavegacion %}
-                <a class="boton boton-secundario" href="{{ enlace.url }}"{% if request.path == enlace.url %} aria-current="page"{% endif %}>{{ enlace.nombre }}</a>
+                <a class="boton boton-secundario" href="{{ enlace.url }}"{% if request.path == enlace.url or modulo_actual.clave == "compras" and enlace.url == modulos_operativos.compras.url %} aria-current="page"{% endif %}>{{ enlace.nombre }}</a>
               {% endfor %}
             </nav>
           {% endif %}
@@ -515,6 +516,10 @@
   <script src="{% static 'js/navegacion_operativa.js' %}?v=20261129-16" defer></script>
   <script src="{% static 'js/ambient_follow.js' %}?v=20261129-16" defer></script>
   <script src="{% static 'js/guia_interactiva.js' %}?v=20261129-16" defer></script>
+  {% if request.user.is_authenticated %}
+  <div hidden id="control-inactividad" data-url="{% url 'actividad_sesion' %}" data-login="{% url 'login' %}?sesion=expirada">{% csrf_token %}</div>
+  <script src="{% static 'js/inactividad.js' %}" defer></script>
+  {% endif %}
   {% block extra_js %}{% endblock %}
 </body>
 </html>

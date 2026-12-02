@@ -214,6 +214,7 @@ cython_debug/
 # Temporary file for partial code execution
 tempCodeRunnerFile.py
 settings_test_local.py
+logistica_fyag/settings_local.py
 
 # Ruff stuff:
 .ruff_cache/

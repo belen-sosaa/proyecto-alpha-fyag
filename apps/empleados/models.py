@@ -77,3 +77,10 @@ class Empleado(models.Model):
 
     def __str__(self):
         return f"{self.nombres} {self.apellidos}"
+
+
+class ActividadSesion(models.Model):
+    huella = models.CharField(max_length=64, primary_key=True)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    ultima_actividad = models.DateTimeField(db_index=True)
+    cerrada = models.BooleanField(default=False)

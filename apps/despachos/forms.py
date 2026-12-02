@@ -3,6 +3,39 @@ import json
 from django import forms
 
 
+class PrepararDespachoForm(forms.Form):
+    obra = forms.IntegerField(min_value=1)
+    receptor_asignado = forms.IntegerField(min_value=1)
+
+    def clean(self):
+        datos = super().clean()
+        if "obra" not in datos or "receptor_asignado" not in datos:
+            return datos
+
+        getlist = getattr(self.data, "getlist", None)
+        articulos = getlist("articulos") or getlist("articulo") if getlist else []
+        cantidades = getlist("cantidades") or getlist("cantidad") if getlist else []
+        if not articulos:
+            raise forms.ValidationError("Selecciona al menos un artículo.")
+        if len(articulos) != len(cantidades):
+            raise forms.ValidationError("Cada artículo debe tener una cantidad.")
+
+        cantidades_por_articulo = {}
+        for articulo_id, cantidad in zip(articulos, cantidades):
+            try:
+                articulo_id = int(articulo_id)
+                cantidad = int(cantidad)
+            except (TypeError, ValueError) as error:
+                raise forms.ValidationError("Artículo o cantidad no válidos.") from error
+            if articulo_id <= 0 or cantidad <= 0:
+                raise forms.ValidationError("Artículo o cantidad no válidos.")
+            cantidades_por_articulo[articulo_id] = (
+                cantidades_por_articulo.get(articulo_id, 0) + cantidad
+            )
+        datos["cantidades_por_articulo"] = cantidades_por_articulo
+        return datos
+
+
 class RecepcionDespachoForm(forms.Form):
     firma = forms.CharField(
         max_length=48000,

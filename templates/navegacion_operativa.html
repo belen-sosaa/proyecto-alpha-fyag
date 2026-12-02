@@ -43,16 +43,6 @@
             <i class="fas {{ modulo.icono }}" aria-hidden="true"></i> {{ modulo.nombre }}
           </a>
       {% endfor %}
-      {% if perm.registrar_merma %}
-        <a href="{% url 'uso_interno_crear' %}" class="motion-safe:transition-colors motion-safe:duration-200 focus-visible:ring-2 focus-visible:ring-blue-300"{% if submodulo_activo == "uso_interno" %} aria-current="page"{% endif %}>
-          <i class="fas fa-dolly" aria-hidden="true"></i> Uso interno
-        </a>
-      {% endif %}
-      {% if perm.registrar_devolucion %}
-        <a href="{% url 'ajuste_crear' %}" class="motion-safe:transition-colors motion-safe:duration-200 focus-visible:ring-2 focus-visible:ring-blue-300"{% if submodulo_activo == "ajuste" %} aria-current="page"{% endif %}>
-          <i class="fas fa-sliders" aria-hidden="true"></i> Ajuste de stock
-        </a>
-      {% endif %}
     </nav>
 
     <button

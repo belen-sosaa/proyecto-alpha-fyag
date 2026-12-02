@@ -1,3 +1,4 @@
+(() => {
 const formRecepcion = document.getElementById("form-recepcion");
 const lienzoFirma = formRecepcion.querySelector("canvas");
 const dibujo = lienzoFirma.getContext("2d");
@@ -107,3 +108,4 @@ document.getElementById("limpiar-firma").addEventListener("click", () => {
     confirmarRecepcion.disabled = true;
     estadoFirma.textContent = ayudaFirma;
 });
+})();

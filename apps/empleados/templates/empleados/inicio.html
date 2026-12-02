@@ -3,11 +3,11 @@
     {# vista_inicio calcula estos indicadores al cargar la página y los entrega a los roles correspondientes. #}
     {% if resumen_stock %}
       <section aria-label="Resumen de inventario" class="grid gap-4 sm:grid-cols-3">
-        <a href="{% url 'inventario' %}" class="block rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:border-blue-400 hover:shadow-md motion-safe:transition motion-safe:duration-200 motion-safe:hover:-translate-y-px">
+        <a href="{% url 'catalogo_listar' %}" class="block rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:border-blue-400 hover:shadow-md motion-safe:transition motion-safe:duration-200 motion-safe:hover:-translate-y-px">
           <h2 class="text-sm font-semibold text-slate-600">Insumos registrados</h2>
           <p class="mt-2 text-3xl font-bold text-slate-900">{{ resumen_stock.total }}</p>
         </a>
-        <a href="{% url 'inventario' %}" class="block rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:border-blue-400 hover:shadow-md motion-safe:transition motion-safe:duration-200 motion-safe:hover:-translate-y-px">
+        <a href="{% url 'catalogo_listar' %}" class="block rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:border-blue-400 hover:shadow-md motion-safe:transition motion-safe:duration-200 motion-safe:hover:-translate-y-px">
           <h2 class="text-sm font-semibold text-slate-600">Insumos con stock crítico</h2>
           <p class="mt-2 text-3xl font-bold {% if resumen_stock.criticos %}text-red-700{% else %}text-slate-900{% endif %}">{{ resumen_stock.criticos }}</p>
         </a>
@@ -112,7 +112,7 @@
 
       {# Quien puede despachar ve salidas recientes. El Supervisor tiene un acceso a Recepción. #}
       {% if perm.despachar %}
-        <a href="{% url 'despachos_web' %}" aria-labelledby="titulo-despachos" class="tarjeta-inicio-enlazada block rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <a href="{% url 'despachos' %}" aria-labelledby="titulo-despachos" class="tarjeta-inicio-enlazada block rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <h2 id="titulo-despachos" class="text-lg font-bold text-slate-900">Últimos despachos</h2>
           <ul class="mt-4 divide-y divide-slate-200">
             {% for despacho in ultimos_despachos %}
@@ -133,7 +133,7 @@
       {% elif recepcion %}
         <section class="tarjeta-inicio rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 class="text-lg font-bold text-slate-900">Recepción de despachos</h2>
-          <a href="{% url 'despachos_web' %}" class="enlace-tarjeta-inicio mt-3 inline-block font-semibold text-blue-700 hover:underline">Abrir Recepción</a>
+          <a href="{% url 'despachos' %}" class="enlace-tarjeta-inicio mt-3 inline-block font-semibold text-blue-700 hover:underline">Abrir Recepción</a>
         </section>
       {% endif %}
 

@@ -20,6 +20,8 @@ DURACION_BLOQUEO = timedelta(minutes=15)
 
 @transaction.atomic
 def autenticar_rut(request, rut, password):
+    empleado = Empleado.objects.select_for_update().filter(rut=rut).first()
+    empleado_inactivo = empleado is not None and not empleado.activo
     perfil = (
         PerfilUsuario.objects.select_related("usuario")
         .select_for_update(of=("self",))
@@ -27,8 +29,12 @@ def autenticar_rut(request, rut, password):
         .first()
     )
     if perfil is None or (
-        perfil.bloqueado_hasta and perfil.bloqueado_hasta > timezone.now()
+        empleado_inactivo
+        or (perfil.bloqueado_hasta and perfil.bloqueado_hasta > timezone.now())
     ):
+        if perfil and empleado_inactivo and perfil.usuario.is_active:
+            perfil.usuario.is_active = False
+            perfil.usuario.save(update_fields=["is_active"])
         make_password(password)
         return None
 
@@ -145,8 +151,12 @@ class EmpleadoForm(forms.ModelForm):
             usuario = get_user_model().objects.create_user(
                 username=empleado.rut, password=self.cleaned_data["password"],
                 first_name=empleado.nombres, last_name=empleado.apellidos, email=empleado.correo,
+                is_active=empleado.activo,
             )
             PerfilUsuario.objects.create(usuario=usuario, rut=normalizar_rut(empleado.rut))
+        if usuario.is_active != empleado.activo:
+            usuario.is_active = empleado.activo
+            usuario.save(update_fields=["is_active"])
         if self.perfil and self.cleaned_data.get("password"):
             usuario.set_password(self.cleaned_data["password"])
             usuario.save(update_fields=["password"])

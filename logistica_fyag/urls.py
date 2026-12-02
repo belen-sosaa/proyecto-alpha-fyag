@@ -68,6 +68,7 @@ from apps.catalogo.views import (
 )
 from apps.despachos.views import (
     articulo_por_codigo,
+    anular_despacho,
     comprobante_despacho,
     descargar_comprobante_despacho,
     obras_buscar,
@@ -77,7 +78,10 @@ from apps.despachos.views import (
 )
 from apps.despachos.preparacion import gestionar_obras
 
+from apps.empleados.sesiones import actividad
+
 urlpatterns = [
+    path("sesion/actividad/", actividad, name="actividad_sesion"),
     path('finanzas/reposiciones/', solicitudes_reposicion, name='reposiciones'),
     path('finanzas/reposiciones/nueva/', nueva_reposicion, name='reposicion_crear'),
     path('finanzas/reposiciones/<int:pk>/resolver/', resolver_reposicion, name='reposicion_resolver'),
@@ -136,6 +140,7 @@ urlpatterns = [
         name='descargar_comprobante_despacho',
     ),
     path('despachos/<int:despacho_id>/recepcion/', registrar_recepcion, name='registrar_recepcion'),
+    path('despachos/<int:despacho_id>/anular/', anular_despacho, name='anular_despacho'),
     path('mobile/', RedirectView.as_view(pattern_name='despachos', query_string=True), name='bodega_mobile'),
     path('obras/buscar/', obras_buscar, name="obras_buscar"),
     path('despacho/api/obras/', obras_buscar, name="api_obras_buscar"),

@@ -166,8 +166,10 @@ document.addEventListener("click", (evento) => {
   const boton = evento.target.closest("[data-abrir-lector]");
   if (!boton) return;
   if (boton.dataset.selectorArticulo) {
-    const fila = boton.closest("[data-linea-compra]");
-    articulos = fila.querySelector('[name$="-articulo_id"]');
+    const fila = boton.closest("[data-linea-compra], [data-linea-despacho]");
+    articulos = fila.matches("[data-linea-despacho]")
+      ? fila.querySelector('select[name="articulos"]')
+      : fila.querySelector('[name$="-articulo_id"]');
     seleccion = fila.querySelector("[data-articulo-escaneado]");
   }
   mensaje.textContent = "";
@@ -181,7 +183,10 @@ lector.querySelector("[data-enviar-codigo]").addEventListener("submit", (evento)
   evento.preventDefault();
   aplicarCodigo(codigoManual.value);
 });
-articulos?.addEventListener("change", () => { seleccion.textContent = ""; });
+document.addEventListener("change", (evento) => {
+  if (!evento.target.matches('[name="articulos"]')) return;
+  evento.target.closest("[data-linea-despacho]")?.querySelector("[data-articulo-escaneado]")?.replaceChildren();
+});
 campoAlta?.addEventListener("input", () => { avisoAlta.textContent = ""; });
 
 // Tanto cerrar la ventana como salir de la página debe liberar la cámara y cancelar la consulta.
