@@ -167,3 +167,6 @@ LOGOUT_REDIRECT_URL = "login"
 # SESIONES: VENCIMIENTO TRAS 15 MINUTOS DE INACTIVIDAD
 SESSION_COOKIE_AGE = 900
 SESSION_SAVE_EVERY_REQUEST = True
+
+# Claves Fernet bancarias: primera para escritura, restantes para lectura durante rotación.
+BANK_DATA_KEYS = tuple(k.strip() for k in os.getenv("FYAG_BANK_DATA_KEYS", "").split(",") if k.strip())

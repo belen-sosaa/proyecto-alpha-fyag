@@ -71,13 +71,13 @@ class RolesTests(TestCase):
                 self.assertEqual(puede(usuario, "gestionar_usuarios"), rol in (ADMIN_TI, GERENTE))
         self.assertEqual(claves_de(self.usuarios[ADMIN_TI]), ("panel", "usuarios"))
 
-    def test_gerente_tiene_todas_las_facultades_operativas(self):
+    def test_gerente_tiene_facultades_salvo_reposicion_exclusiva_de_bodega(self):
         gerente = self.usuarios[GERENTE]
         gerente.groups.add(self.usuarios[RRHH].groups.get())
         self.assertEqual(rol_principal(gerente), GERENTE)
         for facultad in FACULTADES:
             with self.subTest(facultad=facultad):
-                self.assertTrue(puede(gerente, facultad))
+                self.assertEqual(puede(gerente, facultad), facultad != "solicitar_reposicion")
         self.assertFalse(puede(gerente, "facultad_inexistente"))
         self.client.force_login(gerente)
         for ruta in (
