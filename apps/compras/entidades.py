@@ -6,7 +6,6 @@ from django.db.models.functions import Replace
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
-from django.views.decorators.cache import never_cache
 
 from apps.bodega.models import Obra
 from apps.empleados.decorators import facultad_requerida
@@ -64,7 +63,6 @@ ContactosFormSet = forms.inlineformset_factory(
 )
 
 
-@never_cache
 @facultad_requerida("gestionar_entidades")
 @require_http_methods(["GET", "POST"])
 def gestionar_entidades(request, pk=None, *, nueva=False):

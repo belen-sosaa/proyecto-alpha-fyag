@@ -39,7 +39,7 @@ def vista_panel_compras(request):
         raise PermissionDenied
     contexto.update(
         modulo_actual=modulo,
-        titulo_panel=modulo["nombre"],
+        titulo_panel="Entradas de materiales",
         facturas=FacturaCompra.objects.select_related(
             "proveedor", "documento_origen",
         ).order_by("-fecha_emision", "-pk")[:20],

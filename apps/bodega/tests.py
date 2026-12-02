@@ -71,13 +71,16 @@ class RolesTests(TestCase):
                 self.assertEqual(puede(usuario, "gestionar_usuarios"), rol in (ADMIN_TI, GERENTE))
         self.assertEqual(claves_de(self.usuarios[ADMIN_TI]), ("panel", "usuarios"))
 
-    def test_gerente_tiene_facultades_salvo_reposicion_exclusiva_de_bodega(self):
+    def test_gerente_tiene_todas_las_facultades_excepto_solicitar_reposicion(self):
         gerente = self.usuarios[GERENTE]
         gerente.groups.add(self.usuarios[RRHH].groups.get())
         self.assertEqual(rol_principal(gerente), GERENTE)
         for facultad in FACULTADES:
             with self.subTest(facultad=facultad):
-                self.assertEqual(puede(gerente, facultad), facultad != "solicitar_reposicion")
+                self.assertEqual(
+                    puede(gerente, facultad),
+                    facultad != "solicitar_reposicion",
+                )
         self.assertFalse(puede(gerente, "facultad_inexistente"))
         self.client.force_login(gerente)
         for ruta in (
@@ -151,7 +154,9 @@ class RolesTests(TestCase):
                 self.assertNotContains(respuesta, 'href="' + reverse("articulo_crear") + '"')
                 if rol == FINANZAS:
                     self.assertContains(respuesta, f'href="{reverse("finanzas")}"')
-                    self.assertContains(self.client.get(reverse("finanzas")), f'href="{reverse("compras")}"')
+                    self.assertContains(respuesta, f'href="{reverse("compras")}"')
+                    self.assertNotContains(self.client.get(reverse("finanzas")), f'href="{reverse("compras")}"')
+                    self.assertContains(respuesta, "Entradas de materiales")
                 else:
                     self.assertNotContains(respuesta, f'href="{reverse("finanzas")}"')
                     self.assertNotContains(respuesta, f'href="{reverse("catalogo_listar")}"')
@@ -169,8 +174,12 @@ class RolesTests(TestCase):
         )
 
         bodega = self.client.get(reverse("bodega_web"))
-        for ruta in ("bodega_web", "despachos", "catalogo_listar", "finanzas"):
+        for ruta in ("bodega_web", "despachos", "catalogo_listar", "finanzas", "compras"):
             self.assertContains(bodega, f'href="{reverse(ruta)}"')
+        self.assertContains(bodega, "Ajuste de stock")
+        self.assertContains(bodega, f'href="{reverse("ajuste_crear")}"')
+        self.assertContains(bodega, "Entradas de materiales")
+        self.assertContains(bodega, f'href="{reverse("compras")}"')
         self.assertNotContains(bodega, "Evento de prueba")
         self.assertContains(self.client.get(reverse("auditoria")), "Evento de prueba")
         self.assertContains(self.client.get(reverse("compras")), "Factura QA-01")
@@ -179,6 +188,9 @@ class RolesTests(TestCase):
         self.assertContains(self.client.get(reverse("finanzas")), total_esperado)
 
         self.client.force_login(self.usuarios[BODEGUERO])
+        dashboard_bodeguero = self.client.get(reverse("bodega_web"))
+        self.assertContains(dashboard_bodeguero, "Entradas de materiales")
+        self.assertNotContains(dashboard_bodeguero, f'href="{reverse("ajuste_crear")}"')
         self.assertEqual(self.client.get(reverse("auditoria")).status_code, 403)
         self.assertEqual(self.client.get(reverse("finanzas")).status_code, 403)
         compras = self.client.get(reverse("compras"))

@@ -83,7 +83,9 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         rama_esperada = getattr(settings, "QA_NEON_BRANCH_ID", None)
         if not rama_esperada or connection.vendor != "postgresql" or not settings.MONGO_DB_NAME.endswith("_qa"):
-            raise CommandError("Ejecuta el comando con --settings=logistica_fyag.settings_qa.")
+            raise CommandError(
+                "Configura DJANGO_ENVIRONMENT=qa, QA_NEON_BRANCH_ID y las conexiones seguras de QA."
+            )
         with connection.cursor() as cursor:
             cursor.execute("SELECT current_setting('neon.branch_id', true)")
             if cursor.fetchone()[0] != rama_esperada:
